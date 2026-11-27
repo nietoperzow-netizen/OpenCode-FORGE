@@ -1,0 +1,70 @@
+import type { Edge, Node } from '@xyflow/react';
+
+export type AgentZone = 'agent' | 'subagent';
+
+export type AgentMode = 'primary' | 'subagent' | 'all';
+
+export type PermissionEffect = 'allow' | 'ask' | 'deny';
+
+export interface PermissionRule {
+  id: string;
+  action: string;
+  resource: string;
+  effect: PermissionEffect;
+}
+
+export type CustomFieldType = 'string' | 'number' | 'boolean';
+
+export interface CustomField {
+  id: string;
+  key: string;
+  type: CustomFieldType;
+  value: string | number | boolean;
+}
+
+export interface OpenCodeAgentData extends Record<string, unknown> {
+  agentKey: string;
+  avatarId?: string;
+  mode: AgentMode;
+  description: string;
+  model: string;
+  temperature: number | null;
+  top_p: number | null;
+  steps: number | null;
+  color: string;
+  hidden: boolean;
+  disable: boolean;
+  prompt: string;
+  permissions: PermissionRule[];
+  customFields: CustomField[];
+}
+
+export type OpenCodeFlowNode = Node<OpenCodeAgentData, 'opencodeAgent'>;
+
+export interface DelegationEdgeData extends Record<string, unknown> {
+  effect: PermissionEffect;
+}
+
+export type DelegationFlowEdge = Edge<DelegationEdgeData, 'delegation'>;
+
+export interface GeneratedMarkdownFile {
+  nodeId: string;
+  agentKey: string;
+  fullRef: string;
+  relativePath: string;
+  archivePath: string;
+  mode: AgentMode;
+  color: string;
+  content: string;
+}
+
+export interface WorkspaceFileNode {
+  id: string;
+  name: string;
+  path: string;
+  kind: 'directory' | 'file';
+  ext: 'json' | 'md' | 'other';
+  children?: WorkspaceFileNode[];
+  file?: File;
+  fileHandle?: FileSystemFileHandle;
+}

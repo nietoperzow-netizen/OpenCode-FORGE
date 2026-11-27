@@ -1,0 +1,238 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+@theme {
+  --font-display: "Chakra Petch", "JetBrains Mono", sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* ==========================================================================
+   CENTRALNE TOKENY KOLORYSTYCZNE (3 SCHEMATY DO WYBORU)
+   1. phosphor (Cyberpunk Zielony Fosfor - domyślny)
+   2. amber    (Cyberpunk Bursztyn HUD)
+   3. light    (Jasny z bielą, szarościami i akcentami)
+   ========================================================================== */
+
+:root,
+[data-theme="phosphor"] {
+  color-scheme: dark;
+  --canvas-bg: #040705;
+  --zone-agent-bg: rgba(0, 255, 65, 0.028);
+  --zone-subagent-bg: rgba(44, 234, 163, 0.018);
+  --zone-divider: rgba(0, 255, 65, 0.42);
+  --grid-dot: rgba(0, 255, 65, 0.16);
+  --scanline-opacity: 0.035;
+
+  --surface-primary: #09110c;
+  --surface-elevated: #0e1a13;
+  --surface-inset: #050a07;
+  --surface-hover: #13241a;
+
+  --border-subtle: rgba(0, 255, 65, 0.18);
+  --border-strong: rgba(0, 255, 65, 0.48);
+
+  --text-primary: #e6ffec;
+  --text-secondary: #98cfa7;
+  --text-muted: #5a8c69;
+
+  --accent-primary: #00ff41;
+  --accent-primary-fg: #030704;
+  --accent-agent: #00ff41;
+  --accent-agent-soft: rgba(0, 255, 65, 0.12);
+  --accent-subagent: #2ceaa3;
+  --accent-subagent-soft: rgba(44, 234, 163, 0.12);
+
+  --status-allow: #00ff41;
+  --status-ask: #f3e600;
+  --status-deny: #ff3355;
+
+  --glow-agent: 0 0 18px rgba(0, 255, 65, 0.16);
+  --glow-subagent: 0 0 18px rgba(44, 234, 163, 0.16);
+  --shadow-card: 0 12px 30px -10px rgba(0, 0, 0, 0.85);
+}
+
+[data-theme="amber"] {
+  color-scheme: dark;
+  --canvas-bg: #080604;
+  --zone-agent-bg: rgba(255, 176, 0, 0.03);
+  --zone-subagent-bg: rgba(56, 189, 248, 0.022);
+  --zone-divider: rgba(255, 176, 0, 0.42);
+  --grid-dot: rgba(255, 176, 0, 0.15);
+  --scanline-opacity: 0.03;
+
+  --surface-primary: #120f0a;
+  --surface-elevated: #1b160e;
+  --surface-inset: #0a0805;
+  --surface-hover: #241d12;
+
+  --border-subtle: rgba(255, 176, 0, 0.2);
+  --border-strong: rgba(255, 176, 0, 0.5);
+
+  --text-primary: #fff4df;
+  --text-secondary: #d4ba8a;
+  --text-muted: #8a7550;
+
+  --accent-primary: #ffb000;
+  --accent-primary-fg: #0a0702;
+  --accent-agent: #ffb000;
+  --accent-agent-soft: rgba(255, 176, 0, 0.13);
+  --accent-subagent: #38bdf8;
+  --accent-subagent-soft: rgba(56, 189, 248, 0.13);
+
+  --status-allow: #34d399;
+  --status-ask: #ffb000;
+  --status-deny: #ff4757;
+
+  --glow-agent: 0 0 18px rgba(255, 176, 0, 0.16);
+  --glow-subagent: 0 0 18px rgba(56, 189, 248, 0.16);
+  --shadow-card: 0 12px 30px -10px rgba(0, 0, 0, 0.85);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --canvas-bg: #f4f5f7;
+  --zone-agent-bg: rgba(37, 99, 235, 0.032);
+  --zone-subagent-bg: rgba(13, 148, 136, 0.032);
+  --zone-divider: rgba(17, 24, 39, 0.18);
+  --grid-dot: rgba(17, 24, 39, 0.14);
+  --scanline-opacity: 0;
+
+  --surface-primary: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-inset: #f0f2f5;
+  --surface-hover: #e6e9ef;
+
+  --border-subtle: #dde1e8;
+  --border-strong: #b4bcc9;
+
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-muted: #6b7280;
+
+  --accent-primary: #2563eb;
+  --accent-primary-fg: #ffffff;
+  --accent-agent: #2563eb;
+  --accent-agent-soft: rgba(37, 99, 235, 0.1);
+  --accent-subagent: #0d9488;
+  --accent-subagent-soft: rgba(13, 148, 136, 0.1);
+
+  --status-allow: #059669;
+  --status-ask: #d97706;
+  --status-deny: #dc2626;
+
+  --glow-agent: 0 0 0 1px rgba(37, 99, 235, 0.25);
+  --glow-subagent: 0 0 0 1px rgba(13, 148, 136, 0.25);
+  --shadow-card: 0 8px 24px -6px rgba(17, 24, 39, 0.1);
+}
+
+/* ==========================================================================
+   BAZOWA TYPOGRAFIA I ELEMENTY GLOBALNE
+   ========================================================================== */
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--canvas-bg);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtelne linie skanowania CRT dla trybów Cyberpunk */
+.cyber-scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 2px,
+    rgba(255, 255, 255, var(--scanline-opacity)) 3px,
+    transparent 4px
+  );
+}
+
+/* ==========================================================================
+   INTEGRACJA REACT FLOW Z TOKENAMI CYBERPUNK HUD
+   ========================================================================== */
+
+.react-flow__pane {
+  background-color: transparent;
+}
+
+.react-flow__node {
+  border-radius: 2px;
+}
+
+.react-flow__edges {
+  z-index: 2 !important;
+}
+
+.react-flow__nodes {
+  z-index: 3 !important;
+}
+
+.react-flow__controls {
+  background-color: var(--surface-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.react-flow__controls-button {
+  background-color: var(--surface-primary);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  fill: var(--text-secondary);
+  width: 32px;
+  height: 32px;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.react-flow__controls-button:hover {
+  background-color: var(--surface-hover);
+  color: var(--accent-primary);
+  fill: var(--accent-primary);
+}
+
+.react-flow__controls-button:last-child {
+  border-bottom: none;
+}
+
+.react-flow__minimap {
+  background-color: var(--surface-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.react-flow__attribution {
+  display: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 0;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}

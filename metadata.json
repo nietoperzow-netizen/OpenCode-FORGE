@@ -1,0 +1,6 @@
+{
+  "name": "Kuźnia Schematów — Konfigurator JSON",
+  "description": "Wizualny konfigurator schematów JSON w formie planszy podzielonej na strefy Agentów i Subagentów z kartami w stylu RPG.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
