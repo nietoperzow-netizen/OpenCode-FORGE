@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { RotateCcw, User, X } from 'lucide-react';
+import { useCanvasActions } from '../context/CanvasActionsContext';
 import { getAvatarById } from '../data/avatarLibrary';
 import { resolveAgentRef } from '../schema/opencodeAdapter';
 import type { AgentZone, OpenCodeFlowNode } from '../types/schema';
 
 interface PromptEditorModalProps {
   node: OpenCodeFlowNode | null;
-  teamName: string;
-  onChangePrompt: (nodeId: string, nextPrompt: string) => void;
   onClose: () => void;
 }
 
@@ -16,20 +15,18 @@ function parseValidHexColor(raw: string): string | null {
   return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(trimmed) ? trimmed : null;
 }
 
-export function PromptEditorModal({
-  node,
-  teamName,
-  onChangePrompt,
-  onClose,
-}: PromptEditorModalProps) {
+export function PromptEditorModal({ node, onClose }: PromptEditorModalProps) {
+  const { teamName, updateCardData } = useCanvasActions();
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [initialPrompt, setInitialPrompt] = useState('');
+  const [initialDescription, setInitialDescription] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (!node) return;
     setAvatarFailed(false);
     setInitialPrompt(node.data.prompt);
+    setInitialDescription(node.data.description);
 
     const frame = requestAnimationFrame(() => {
       const el = textareaRef.current;
@@ -40,7 +37,6 @@ export function PromptEditorModal({
     });
 
     return () => cancelAnimationFrame(frame);
-    // Inicjalizujemy migawkę wyłącznie przy otwarciu okna lub przełączeniu agenta
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node?.id]);
 
@@ -69,28 +65,64 @@ export function PromptEditorModal({
   const avatar = getAvatarById(node.data.avatarId, roleZone);
 
   const promptText = node.data.prompt;
+  const descriptionText = node.data.description;
   const charCount = promptText.length;
   const lineCount = charCount === 0 ? 0 : promptText.split(/\r?\n/).length;
-  const isModified = promptText !== initialPrompt;
+  const isModified = promptText !== initialPrompt || descriptionText !== initialDescription;
+
+  const handlePromptChange = (nextPrompt: string) => {
+    updateCardData(node.id, (prev) => ({ ...prev, prompt: nextPrompt }));
+  };
+
+  const handleDescriptionChange = (nextDesc: string) => {
+    updateCardData(node.id, (prev) => ({ ...prev, description: nextDesc }));
+  };
+
+  const handleRevert = () => {
+    updateCardData(node.id, (prev) => ({
+      ...prev,
+      prompt: initialPrompt,
+      description: initialDescription,
+    }));
+  };
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="prompt-dossier-title"
+      aria-labelledby="terminal-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
-        className="flex h-[84vh] w-full max-w-[840px] flex-col overflow-hidden rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-primary)] text-[var(--text-primary)] shadow-2xl"
+        className="flex h-[88vh] w-full max-w-[1008px] flex-col overflow-hidden rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-primary)] text-[var(--text-primary)] font-mono shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Nagłówek na wzór kartoteki służbowej + pełnoszerokościowe podkreślenie pod avatarem */}
-        <header className="border-b border-[var(--border-strong)] bg-[var(--surface-primary)] px-6 py-5">
-          <div className="flex items-start gap-5">
-            {/* Powiększony avatar 112x112 px */}
+        {/* Belka tytułowa okna terminala systemowego */}
+        <header className="flex h-10 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--surface-primary)] px-4 text-xs">
+          <div className="flex items-center gap-2 truncate text-[var(--text-secondary)]">
+            <span className="text-[var(--accent-primary)]">◆</span>
+            <span className="truncate">okno terminala — {fullPath}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Zamknij okno terminala"
+            title="Zamknij (Esc)"
+            className="flex h-6 w-6 items-center justify-center rounded-[2px] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+
+        {/* Ekran terminala ze wspólnym tłem --surface-inset */}
+        <div className="flex flex-1 flex-col overflow-y-auto bg-[var(--surface-inset)] p-6 text-xs">
+          {/* Przypięty nagłówek kartoteki: Avatar 150x150 po lewej + informacje po prawej */}
+          <div className="flex items-start gap-6 pb-6">
+            {/* Avatar 150x150 px */}
             <div
-              className="h-[112px] w-[112px] shrink-0 overflow-hidden rounded-[2px] border bg-black"
+              className="h-[150px] w-[150px] shrink-0 overflow-hidden rounded-[2px] border bg-black"
               style={{ borderColor: accentColor }}
             >
               {!avatarFailed ? (
@@ -103,86 +135,85 @@ export function PromptEditorModal({
                   style={{ imageRendering: 'pixelated' }}
                 />
               ) : (
-                <div className="flex h-full w-full items-center justify-center bg-[var(--surface-inset)] text-[var(--text-muted)]">
-                  <User className="h-8 w-8" />
+                <div className="flex h-full w-full items-center justify-center bg-[var(--surface-primary)] text-[var(--text-muted)]">
+                  <User className="h-10 w-10" />
                 </div>
               )}
             </div>
 
-            {/* Prawa strona od avataru: nazwa, pełna ścieżka i reszta nagłówka kartoteki */}
-            <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 flex-wrap items-center gap-2 font-mono text-[11px] text-[var(--text-secondary)]">
-                  <span className="font-semibold uppercase" style={{ color: zoneAccent }}>
-                    {isSubagent ? 'SUBAGENT' : 'AGENT'}
-                  </span>
-                  <span aria-hidden="true" className="text-[var(--text-muted)]">
-                    ·
-                  </span>
-                  <span className="uppercase text-[var(--text-primary)]">
-                    {node.data.mode}
-                  </span>
-                  <span aria-hidden="true" className="text-[var(--text-muted)]">
-                    ·
-                  </span>
-                  <span className="truncate text-[var(--text-secondary)]">{fullPath}</span>
+            {/* Prawa strona nagłówka w nowej kolejności */}
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-secondary)]">
+                <span className="font-semibold uppercase" style={{ color: zoneAccent }}>
+                  {isSubagent ? 'SUBAGENT' : 'AGENT'}
+                </span>
+                <span aria-hidden="true" className="text-[var(--text-muted)]">
+                  ·
+                </span>
+                <span className="uppercase text-[var(--text-primary)]">
+                  {node.data.mode}
+                </span>
+                <span aria-hidden="true" className="text-[var(--text-muted)]">
+                  ·
+                </span>
+                <span className="truncate text-[var(--text-muted)]">{fullPath}</span>
+                <span aria-hidden="true" className="text-[var(--text-muted)]">
+                  ·
+                </span>
+                <span className="text-[var(--text-muted)]">Kartoteka agenta</span>
+              </div>
+
+              {/* Nazwa / rola agenta większymi literami */}
+              <h2
+                id="terminal-modal-title"
+                className="truncate text-2xl font-bold tracking-wider text-[var(--text-primary)]"
+              >
+                {node.data.agentKey.trim() || 'nowy-agent'}
+              </h2>
+
+              <div className="space-y-1 pt-1">
+                <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                  Edycja opisu roli agenta
                 </div>
-
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Zamknij edytor promptu"
-                  title="Zamknij (Esc)"
-                  className="rounded-[2px] border border-[var(--border-subtle)] p-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <div className="mt-1.5 flex items-center gap-2.5">
-                {customHex && (
-                  <span
-                    aria-hidden="true"
-                    className="h-5 w-1.5 shrink-0 rounded-[1px]"
-                    style={{ backgroundColor: customHex }}
-                  />
-                )}
-                <h2
-                  id="prompt-dossier-title"
-                  className="truncate text-2xl font-bold tracking-wider text-[var(--text-primary)]"
-                  style={{ fontFamily: 'var(--font-display)' }}
-                >
-                  {node.data.agentKey.trim() || 'nowy-agent'}
-                </h2>
-              </div>
-
-              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-                {node.data.description.trim() ||
-                  'Brak opisu roli (description) — uzupełnij na karcie agenta.'}
-              </p>
-
-              <div className="mt-2 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                Kartoteka agenta · Edycja promptu systemowego Markdown
+                <input
+                  type="text"
+                  value={descriptionText}
+                  onChange={(e) => handleDescriptionChange(e.target.value)}
+                  placeholder="Wpisz opis roli agenta..."
+                  aria-label="Edycja opisu roli agenta"
+                  className="w-full rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+                />
               </div>
             </div>
           </div>
-        </header>
 
-        {/* Główny obszar szerokiego edytora monospace */}
-        <div className="flex flex-1 flex-col overflow-hidden p-5">
-          <textarea
-            ref={textareaRef}
-            value={promptText}
-            onChange={(e) => onChangePrompt(node.id, e.target.value)}
-            placeholder="Wpisz instrukcję systemową agenta w formacie Markdown (zapisywaną poniżej --- w pliku .md oraz jako prompt w opencode.json)..."
-            aria-label="Szeroki edytor promptu systemowego Markdown"
-            className="h-full w-full flex-1 resize-none rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-4 font-mono text-xs leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
-          />
+          {/* Poziomy separator ze znaków ---------- */}
+          <div
+            aria-hidden="true"
+            className="overflow-hidden whitespace-nowrap py-3 text-[var(--border-strong)] select-none"
+          >
+            ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+          </div>
+
+          {/* Sekcja promptu */}
+          <div className="flex flex-1 flex-col space-y-2 pt-2">
+            <div className="text-[11px] font-semibold text-[var(--text-secondary)]">
+              Edycja polecenia systemowego agenta
+            </div>
+            <textarea
+              ref={textareaRef}
+              value={promptText}
+              onChange={(e) => handlePromptChange(e.target.value)}
+              placeholder="Wpisz treść instrukcji systemowej (promptu Markdown)..."
+              aria-label="Szeroki edytor polecenia systemowego agenta"
+              className="h-[320px] w-full flex-1 resize-y rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4 text-xs leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+            />
+          </div>
         </div>
 
-        {/* Stopka statystyk i akcji */}
-        <footer className="flex items-center justify-between gap-4 border-t border-[var(--border-subtle)] px-6 py-3">
-          <div className="flex items-center gap-3 font-mono text-xs text-[var(--text-secondary)] tabular-nums">
+        {/* Dolny pasek statusu terminala */}
+        <footer className="flex h-12 items-center justify-between gap-4 border-t border-[var(--border-subtle)] bg-[var(--surface-primary)] px-6 text-xs">
+          <div className="flex items-center gap-3 text-[var(--text-secondary)] tabular-nums">
             <span>Znaki: {charCount}</span>
             <span aria-hidden="true" className="text-[var(--text-muted)]">
               ·
@@ -194,9 +225,9 @@ export function PromptEditorModal({
             {isModified && (
               <button
                 type="button"
-                onClick={() => onChangePrompt(node.id, initialPrompt)}
-                title="Przywróć treść promptu sprzed otwarcia okna"
-                className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] px-3 py-1.5 font-mono text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                onClick={handleRevert}
+                title="Przywróć stan początkowy z momentu otwarcia okna"
+                className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-1.5 text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Przywróć</span>
@@ -206,8 +237,8 @@ export function PromptEditorModal({
             <button
               type="button"
               onClick={onClose}
-              title="Zamknij edytor (Esc / Ctrl+Enter)"
-              className="rounded-[2px] px-4 py-1.5 font-mono text-xs font-semibold transition-opacity hover:opacity-90 cursor-pointer"
+              title="Zamknij okno terminala (Esc)"
+              className="rounded-[2px] px-4 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90 cursor-pointer"
               style={{
                 backgroundColor: 'var(--accent-primary)',
                 color: 'var(--accent-primary-fg)',

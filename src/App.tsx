@@ -15,6 +15,7 @@ import {
   type EdgeTypes,
   type NodeTypes,
   type OnNodeDrag,
+  type OnNodesChange,
 } from '@xyflow/react';
 import { DependencyEdge } from './components/DependencyEdge';
 import {
@@ -26,22 +27,31 @@ import { HelpManualModal } from './components/HelpManualModal';
 import { JsonDrawer } from './components/JsonDrawer';
 import { PromptEditorModal } from './components/PromptEditorModal';
 import { RpgCardNode } from './components/RpgCardNode';
+import { SkillCardNode } from './components/SkillCardNode';
+import { SkillsBackdrop } from './components/SkillsBackdrop';
 import { TopToolbar } from './components/TopToolbar';
 import { ZoneBackdrop } from './components/ZoneBackdrop';
-import { CanvasActionsProvider } from './context/CanvasActionsContext';
+import {
+  CanvasActionsProvider,
+  type ProjectSkillOption,
+} from './context/CanvasActionsContext';
 import type { AvatarStyleFilter } from './data/avatarLibrary';
 import {
   OPENCODE_BASE_JSON_STRING,
-  OPENCODE_EMPTY_DIRS,
   OPENCODE_PACKAGE_JSON_STRING,
+  OPENCODE_STATIC_EMPTY_DIRS,
   createId,
   createNewAgentNode,
+  createNewSkillNode,
   createStarterAgentNode,
+  createStarterSkillNodes,
   parseMarkdownTeamFiles,
   parseOpenCodeJson,
   resolveZoneFromY,
+  sanitizeSlug,
   sanitizeTeamPath,
   serializeAgentsToMarkdownFiles,
+  serializeSkillsToMarkdownFiles,
   serializeToOpenCodeJson,
   type MarkdownFileInput,
 } from './schema/opencodeAdapter';
@@ -51,7 +61,10 @@ import type {
   DelegationFlowEdge,
   OpenCodeAgentData,
   OpenCodeFlowNode,
+  OpenCodeSkillData,
+  OpenCodeSkillFlowNode,
   PermissionEffect,
+  WorkspaceMode,
 } from './types/schema';
 import { writeTeamFilesToPickedDirectory } from './utils/folderReader';
 
@@ -59,8 +72,11 @@ const WORKSPACE_STORAGE_KEY = 'kuznia_opencode_workspace_v2';
 const THEME_STORAGE_KEY = 'kuznia_opencode_theme_v2';
 const AVATAR_STYLE_STORAGE_KEY = 'kuznia_opencode_avatar_style_v1';
 
+type CanvasNode = OpenCodeFlowNode | OpenCodeSkillFlowNode;
+
 const nodeTypes: NodeTypes = {
   opencodeAgent: RpgCardNode,
+  opencodeSkill: SkillCardNode,
 };
 
 const edgeTypes: EdgeTypes = {
@@ -77,10 +93,11 @@ interface PersistedWorkspace {
   teamName: string;
   nodes: OpenCodeFlowNode[];
   edges: DelegationFlowEdge[];
+  skills: OpenCodeSkillFlowNode[];
 }
 
 function StudioWorkspace() {
-  const { fitView, setCenter } = useReactFlow<OpenCodeFlowNode, DelegationFlowEdge>();
+  const { fitView, setCenter } = useReactFlow<CanvasNode, DelegationFlowEdge>();
 
   const [activeTheme, setActiveTheme] = useState<ThemeId>(() => {
     try {
@@ -111,11 +128,15 @@ function StudioWorkspace() {
       const raw = localStorage.getItem(WORKSPACE_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<PersistedWorkspace>;
+        const parsedSkills = Array.isArray(parsed.skills)
+          ? parsed.skills
+          : createStarterSkillNodes();
         if (Array.isArray(parsed.nodes) && parsed.nodes.length > 0) {
           return {
             teamName: typeof parsed.teamName === 'string' ? parsed.teamName : 'team',
             nodes: parsed.nodes,
             edges: Array.isArray(parsed.edges) ? parsed.edges : [],
+            skills: parsedSkills,
           };
         }
       }
@@ -126,9 +147,11 @@ function StudioWorkspace() {
       teamName: 'team',
       nodes: [createStarterAgentNode()],
       edges: [],
+      skills: createStarterSkillNodes(),
     };
   }, []);
 
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('agents');
   const [teamName, setTeamName] = useState<string>(initialWorkspace.teamName);
   const [nodes, setNodes, onNodesChange] = useNodesState<OpenCodeFlowNode>(
     initialWorkspace.nodes
@@ -136,6 +159,8 @@ function StudioWorkspace() {
   const [edges, setEdges, onEdgesChange] = useEdgesState<DelegationFlowEdge>(
     initialWorkspace.edges
   );
+  const [skillNodes, setSkillNodes, onSkillNodesChange] =
+    useNodesState<OpenCodeSkillFlowNode>(initialWorkspace.skills);
 
   const [isOutputDrawerOpen, setIsOutputDrawerOpen] = useState(false);
   const [isTreePanelOpen, setIsTreePanelOpen] = useState(false);
@@ -176,15 +201,20 @@ function StudioWorkspace() {
     }
   }, [activeAvatarStyle]);
 
-  // Zapis stanu sesji (wraz ze współrzędnymi) wyłącznie w localStorage przeglądarki
+  // Zapis stanu sesji (wraz ze współrzędnymi obu warstw) wyłącznie w localStorage przeglądarki
   useEffect(() => {
     try {
-      const payload: PersistedWorkspace = { teamName, nodes, edges };
+      const payload: PersistedWorkspace = {
+        teamName,
+        nodes,
+        edges,
+        skills: skillNodes,
+      };
       localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // ignore quota error
     }
-  }, [teamName, nodes, edges]);
+  }, [teamName, nodes, edges, skillNodes]);
 
   // Czysty format opencode.json (bez współrzędnych płótna)
   const openCodeJsonObj = useMemo(
@@ -202,6 +232,29 @@ function StudioWorkspace() {
     () => serializeAgentsToMarkdownFiles(nodes, edges, teamName),
     [nodes, edges, teamName]
   );
+
+  // Pliki SKILL.md (.opencode/skills/<name>/SKILL.md)
+  const skillFiles = useMemo(
+    () => serializeSkillsToMarkdownFiles(skillNodes),
+    [skillNodes]
+  );
+
+  const availableSkills = useMemo<ProjectSkillOption[]>(() => {
+    const seen = new Set<string>();
+    const list: ProjectSkillOption[] = [];
+    for (const s of skillNodes) {
+      const cleanKey = sanitizeSlug(s.data.skillKey, 'skill');
+      if (seen.has(cleanKey)) continue;
+      seen.add(cleanKey);
+      list.push({
+        nodeId: s.id,
+        skillKey: cleanKey,
+        description: s.data.description,
+        color: s.data.color,
+      });
+    }
+    return list;
+  }, [skillNodes]);
 
   const agentCount = useMemo(
     () => nodes.filter((n) => n.data.mode !== 'subagent').length,
@@ -226,9 +279,53 @@ function StudioWorkspace() {
     return nodes.find((n) => n.id === selectedEnvFile.nodeId) ?? nodes[0] ?? null;
   }, [selectedEnvFile, nodes]);
 
+  const selectedSkillNode = useMemo(() => {
+    if (selectedEnvFile.kind === 'skill_md') {
+      return (
+        skillNodes.find((s) => s.id === selectedEnvFile.skillId) ??
+        skillNodes[0] ??
+        null
+      );
+    }
+    if (workspaceMode === 'skills') {
+      return skillNodes[0] ?? null;
+    }
+    return null;
+  }, [selectedEnvFile, skillNodes, workspaceMode]);
+
   const promptModalNode = useMemo(
     () => (promptModalNodeId ? nodes.find((n) => n.id === promptModalNodeId) ?? null : null),
     [nodes, promptModalNodeId]
+  );
+
+  const handleChangeWorkspaceMode = useCallback(
+    (nextMode: WorkspaceMode) => {
+      if (nextMode === workspaceMode) return;
+      setWorkspaceMode(nextMode);
+
+      if (nextMode === 'skills') {
+        if (selectedEnvFile.kind !== 'opencode_json' && selectedEnvFile.kind !== 'package_json') {
+          setSelectedEnvFile(
+            skillNodes[0]
+              ? { kind: 'skill_md', skillId: skillNodes[0].id }
+              : { kind: 'opencode_json' }
+          );
+        }
+      } else {
+        if (selectedEnvFile.kind !== 'opencode_json' && selectedEnvFile.kind !== 'package_json') {
+          setSelectedEnvFile(
+            nodes[0]
+              ? { kind: 'agent_md', nodeId: nodes[0].id }
+              : { kind: 'opencode_json' }
+          );
+        }
+      }
+
+      requestAnimationFrame(() => {
+        fitView({ padding: 0.3, duration: 240 });
+      });
+    },
+    [workspaceMode, selectedEnvFile.kind, skillNodes, nodes, fitView]
   );
 
   const handleSelectEnvFile = useCallback(
@@ -246,13 +343,48 @@ function StudioWorkspace() {
                 : n
           )
         );
+      } else if (file.kind === 'skill_md') {
+        setSkillNodes((sks) =>
+          sks.map((s) =>
+            s.id === file.skillId
+              ? s.selected
+                ? s
+                : { ...s, selected: true }
+              : s.selected
+                ? { ...s, selected: false }
+                : s
+          )
+        );
       }
     },
-    [setNodes]
+    [setNodes, setSkillNodes]
   );
 
   const handleFocusNode = useCallback(
     (nodeId: string) => {
+      if (workspaceMode === 'skills') {
+        const targetSkill = skillNodes.find((s) => s.id === nodeId);
+        setSelectedEnvFile({ kind: 'skill_md', skillId: nodeId });
+        setSkillNodes((sks) =>
+          sks.map((s) =>
+            s.id === nodeId
+              ? s.selected
+                ? s
+                : { ...s, selected: true }
+              : s.selected
+                ? { ...s, selected: false }
+                : s
+          )
+        );
+        if (targetSkill) {
+          setCenter(targetSkill.position.x + 198, targetSkill.position.y + 180, {
+            zoom: 0.9,
+            duration: 280,
+          });
+        }
+        return;
+      }
+
       const targetNode = nodes.find((n) => n.id === nodeId);
       setSelectedEnvFile({ kind: 'agent_md', nodeId });
       setNodes((nds) =>
@@ -273,7 +405,7 @@ function StudioWorkspace() {
         });
       }
     },
-    [nodes, setNodes, setCenter]
+    [workspaceMode, nodes, skillNodes, setNodes, setSkillNodes, setCenter]
   );
 
   const handleSelectAgentKeyFromDisk = useCallback(
@@ -289,14 +421,22 @@ function StudioWorkspace() {
   );
 
   const handleCanvasSelectionChange = useCallback(
-    ({ nodes: selectedNodes }: { nodes: OpenCodeFlowNode[] }) => {
+    ({ nodes: selectedNodes }: { nodes: CanvasNode[] }) => {
       if (selectedNodes.length === 1) {
-        const chosenId = selectedNodes[0].id;
-        setSelectedEnvFile((prev) =>
-          prev.kind === 'agent_md' && prev.nodeId === chosenId
-            ? prev
-            : { kind: 'agent_md', nodeId: chosenId }
-        );
+        const chosen = selectedNodes[0];
+        if (chosen.type === 'opencodeSkill') {
+          setSelectedEnvFile((prev) =>
+            prev.kind === 'skill_md' && prev.skillId === chosen.id
+              ? prev
+              : { kind: 'skill_md', skillId: chosen.id }
+          );
+        } else {
+          setSelectedEnvFile((prev) =>
+            prev.kind === 'agent_md' && prev.nodeId === chosen.id
+              ? prev
+              : { kind: 'agent_md', nodeId: chosen.id }
+          );
+        }
       }
     },
     []
@@ -308,6 +448,31 @@ function StudioWorkspace() {
         nds.map((node) =>
           node.id === cardId ? { ...node, data: updater(node.data) } : node
         )
+      );
+    },
+    [setNodes]
+  );
+
+  const toggleAgentSkill = useCallback(
+    (cardId: string, skillKey: string) => {
+      const cleanSkill = sanitizeSlug(skillKey, '');
+      if (!cleanSkill) return;
+      setNodes((nds) =>
+        nds.map((node) => {
+          if (node.id !== cardId) return node;
+          const current = node.data.skills ?? [];
+          const exists = current.includes(cleanSkill);
+          const nextSkills = exists
+            ? current.filter((k) => k !== cleanSkill)
+            : [...current, cleanSkill];
+          return {
+            ...node,
+            data: {
+              ...node.data,
+              skills: nextSkills,
+            },
+          };
+        })
       );
     },
     [setNodes]
@@ -329,6 +494,7 @@ function StudioWorkspace() {
           data: {
             ...source.data,
             agentKey: `${source.data.agentKey}-copy`,
+            skills: [...(source.data.skills ?? [])],
             permissions: source.data.permissions.map((p) => ({
               ...p,
               id: createId('perm'),
@@ -372,6 +538,118 @@ function StudioWorkspace() {
     [setNodes, setCenter]
   );
 
+  const updateSkillData = useCallback(
+    (skillId: string, updater: (prev: OpenCodeSkillData) => OpenCodeSkillData) => {
+      let renamedFrom: string | null = null;
+      let renamedTo: string | null = null;
+
+      setSkillNodes((sks) =>
+        sks.map((node) => {
+          if (node.id !== skillId) return node;
+          const nextData = updater(node.data);
+          const oldSlug = sanitizeSlug(node.data.skillKey, '');
+          const newSlug = sanitizeSlug(nextData.skillKey, '');
+          if (oldSlug && newSlug && oldSlug !== newSlug) {
+            renamedFrom = oldSlug;
+            renamedTo = newSlug;
+          }
+          return { ...node, data: nextData };
+        })
+      );
+
+      if (renamedFrom && renamedTo) {
+        const fromKey = renamedFrom;
+        const toKey = renamedTo;
+        setNodes((nds) =>
+          nds.map((agent) => {
+            const current = agent.data.skills ?? [];
+            if (!current.includes(fromKey)) return agent;
+            const mapped = Array.from(
+              new Set(current.map((k) => (k === fromKey ? toKey : k)))
+            );
+            return { ...agent, data: { ...agent.data, skills: mapped } };
+          })
+        );
+      }
+    },
+    [setSkillNodes, setNodes]
+  );
+
+  const duplicateSkill = useCallback(
+    (skillId: string) => {
+      setSkillNodes((sks) => {
+        const source = sks.find((s) => s.id === skillId);
+        if (!source) return sks;
+        const copy: OpenCodeSkillFlowNode = {
+          ...source,
+          id: createId('skill'),
+          selected: true,
+          position: {
+            x: source.position.x + 40,
+            y: source.position.y + 40,
+          },
+          data: {
+            ...source.data,
+            skillKey: `${source.data.skillKey}-copy`,
+            triggers: [...source.data.triggers],
+          },
+        };
+        setSelectedEnvFile({ kind: 'skill_md', skillId: copy.id });
+        return [...sks.map((s) => ({ ...s, selected: false })), copy];
+      });
+    },
+    [setSkillNodes]
+  );
+
+  const deleteSkill = useCallback(
+    (skillId: string) => {
+      setSkillNodes((sks) => {
+        const target = sks.find((s) => s.id === skillId);
+        const remaining = sks.filter((s) => s.id !== skillId);
+        if (target) {
+          const deletedSlug = sanitizeSlug(target.data.skillKey, 'skill');
+          const stillUsedElsewhere = remaining.some(
+            (s) => sanitizeSlug(s.data.skillKey, 'skill') === deletedSlug
+          );
+          if (!stillUsedElsewhere) {
+            setNodes((nds) =>
+              nds.map((agent) => {
+                const current = agent.data.skills ?? [];
+                if (!current.includes(deletedSlug)) return agent;
+                return {
+                  ...agent,
+                  data: {
+                    ...agent.data,
+                    skills: current.filter((k) => k !== deletedSlug),
+                  },
+                };
+              })
+            );
+          }
+        }
+        return remaining;
+      });
+    },
+    [setSkillNodes, setNodes]
+  );
+
+  const addSkillCard = useCallback(() => {
+    setSkillNodes((sks) => {
+      const nextSkill = createNewSkillNode(sks);
+      setSelectedEnvFile({ kind: 'skill_md', skillId: nextSkill.id });
+      requestAnimationFrame(() => {
+        setCenter(nextSkill.position.x + 196, nextSkill.position.y + 190, {
+          zoom: 0.85,
+          duration: 260,
+        });
+      });
+      return [
+        ...sks.map((s) => ({ ...s, selected: false })),
+        { ...nextSkill, selected: true },
+      ];
+    });
+  }, [setSkillNodes, setCenter]);
+
   const updateEdgeEffect = useCallback(
     (edgeId: string, effect: PermissionEffect) => {
       setEdges((eds) =>
@@ -411,17 +689,20 @@ function StudioWorkspace() {
   );
 
   // Przeciągnięcie karty przez poziomą linię podziału Y = 0 automatycznie zmienia mode (primary <-> subagent)
-  const handleNodeDragStop = useCallback<OnNodeDrag<OpenCodeFlowNode>>(
+  const handleNodeDragStop = useCallback<OnNodeDrag<CanvasNode>>(
     (_event, draggedNode) => {
-      const nextZone = resolveZoneFromY(draggedNode.position.y, 420);
+      if (draggedNode.type === 'opencodeSkill') return;
+
+      const agentNode = draggedNode as OpenCodeFlowNode;
+      const nextZone = resolveZoneFromY(agentNode.position.y, 420);
       const currentZone: AgentZone =
-        draggedNode.data.mode === 'subagent' ? 'subagent' : 'agent';
+        agentNode.data.mode === 'subagent' ? 'subagent' : 'agent';
 
       if (currentZone !== nextZone) {
         const nextMode = nextZone === 'subagent' ? 'subagent' : 'primary';
         setNodes((nds) =>
           nds.map((node) =>
-            node.id === draggedNode.id
+            node.id === agentNode.id
               ? {
                   ...node,
                   data: {
@@ -433,7 +714,7 @@ function StudioWorkspace() {
           )
         );
         showToast(
-          `Karta „${draggedNode.data.agentKey || 'nowy agent'}” zmieniła strefę na ${
+          `Karta „${agentNode.data.agentKey || 'nowy agent'}” zmieniła strefę na ${
             nextZone === 'agent' ? 'Agenci (mode: primary)' : 'Subagenci (mode: subagent)'
           }.`,
           'info'
@@ -532,7 +813,15 @@ function StudioWorkspace() {
         zip.file(mdFile.archivePath, mdFile.content);
       }
 
-      for (const emptyDir of OPENCODE_EMPTY_DIRS) {
+      if (skillFiles.length > 0) {
+        for (const skillFile of skillFiles) {
+          zip.file(skillFile.archivePath, skillFile.content);
+        }
+      } else {
+        zip.folder('.opencode/skills');
+      }
+
+      for (const emptyDir of OPENCODE_STATIC_EMPTY_DIRS) {
         zip.folder(`.opencode/${emptyDir}`);
       }
 
@@ -549,22 +838,23 @@ function StudioWorkspace() {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
       showToast(
-        `Spakowano środowisko .opencode (${markdownFiles.length} plików .md w agents/, bazowy opencode.json, package.json i puste katalogi).`,
+        `Spakowano środowisko .opencode (${markdownFiles.length} agentów .md, ${skillFiles.length} plików SKILL.md, bazowy opencode.json).`,
         'success'
       );
     } catch {
       showToast('Nie udało się wygenerować paczki ZIP.', 'error');
     }
-  }, [markdownFiles, teamName, showToast]);
+  }, [markdownFiles, skillFiles, teamName, showToast]);
 
   const handleSaveToDiskFolder = useCallback(async () => {
     try {
       const folderName = await writeTeamFilesToPickedDirectory(
         markdownFiles,
-        OPENCODE_BASE_JSON_STRING
+        OPENCODE_BASE_JSON_STRING,
+        skillFiles
       );
       showToast(
-        `Zapisano środowisko ${folderName} (${markdownFiles.length} plików .md w agents/, bazowy opencode.json i foldery).`,
+        `Zapisano środowisko ${folderName} (${markdownFiles.length} agentów .md, ${skillFiles.length} SKILL.md, bazowy opencode.json).`,
         'success'
       );
     } catch (err) {
@@ -574,7 +864,7 @@ function StudioWorkspace() {
         'error'
       );
     }
-  }, [markdownFiles, showToast]);
+  }, [markdownFiles, skillFiles, showToast]);
 
   const handleFileInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -599,14 +889,31 @@ function StudioWorkspace() {
     }
   };
 
+  const handleActiveNodesChange = useCallback<OnNodesChange<CanvasNode>>(
+    (changes) => {
+      if (workspaceMode === 'skills') {
+        (onSkillNodesChange as OnNodesChange<CanvasNode>)(changes);
+      } else {
+        (onNodesChange as OnNodesChange<CanvasNode>)(changes);
+      }
+    },
+    [workspaceMode, onNodesChange, onSkillNodesChange]
+  );
+
   const contextValue = useMemo(
     () => ({
       teamName,
       activeAvatarStyle,
+      availableSkills,
       updateCardData,
       duplicateCard,
       deleteCard,
       addCardToZone,
+      toggleAgentSkill,
+      updateSkillData,
+      duplicateSkill,
+      deleteSkill,
+      addSkillCard,
       updateEdgeEffect,
       deleteEdge,
       openPromptModal: setPromptModalNodeId,
@@ -614,14 +921,23 @@ function StudioWorkspace() {
     [
       teamName,
       activeAvatarStyle,
+      availableSkills,
       updateCardData,
       duplicateCard,
       deleteCard,
       addCardToZone,
+      toggleAgentSkill,
+      updateSkillData,
+      duplicateSkill,
+      deleteSkill,
+      addSkillCard,
       updateEdgeEffect,
       deleteEdge,
     ]
   );
+
+  const activeCanvasNodes: CanvasNode[] = workspaceMode === 'skills' ? skillNodes : nodes;
+  const activeCanvasEdges = workspaceMode === 'skills' ? [] : edges;
 
   return (
     <CanvasActionsProvider value={contextValue}>
@@ -641,7 +957,10 @@ function StudioWorkspace() {
           onChangeAvatarStyle={setActiveAvatarStyle}
           teamName={teamName}
           onChangeTeamName={setTeamName}
-          onAddCard={addCardToZone}
+          workspaceMode={workspaceMode}
+          onChangeWorkspaceMode={handleChangeWorkspaceMode}
+          agentTotalCount={nodes.length}
+          skillCount={skillNodes.length}
           onFitView={() => fitView({ padding: 0.25, duration: 260 })}
           onOpenHelp={() => setIsHelpOpen(true)}
           onExportZip={handleExportZip}
@@ -652,12 +971,12 @@ function StudioWorkspace() {
         />
 
         <main className="relative flex-1 overflow-hidden">
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onConnect={onConnect}
+          <ReactFlow<CanvasNode, DelegationFlowEdge>
+            nodes={activeCanvasNodes}
+            edges={activeCanvasEdges}
+            onNodesChange={handleActiveNodesChange}
+            onEdgesChange={workspaceMode === 'skills' ? undefined : onEdgesChange}
+            onConnect={workspaceMode === 'skills' ? undefined : onConnect}
             onNodeDragStop={handleNodeDragStop}
             onSelectionChange={handleCanvasSelectionChange}
             nodeTypes={nodeTypes}
@@ -678,15 +997,22 @@ function StudioWorkspace() {
               color="var(--grid-dot)"
             />
 
-            <ZoneBackdrop agentCount={agentCount} subagentCount={subagentCount} />
+            {workspaceMode === 'skills' ? (
+              <SkillsBackdrop skillCount={skillNodes.length} />
+            ) : (
+              <ZoneBackdrop agentCount={agentCount} subagentCount={subagentCount} />
+            )}
 
             <Controls position="bottom-left" showInteractive={false} />
 
-            <MiniMap
+            <MiniMap<CanvasNode>
               position="bottom-right"
               pannable
               zoomable
               nodeColor={(node) => {
+                if (node.type === 'opencodeSkill') {
+                  return 'var(--accent-primary)';
+                }
                 const cardData = node.data as OpenCodeAgentData | undefined;
                 return cardData?.mode === 'subagent'
                   ? 'var(--accent-subagent)'
@@ -736,7 +1062,9 @@ function StudioWorkspace() {
             isOpen={isOutputDrawerOpen && isTreePanelOpen}
             onClose={() => setIsTreePanelOpen(false)}
             teamName={teamName}
+            workspaceMode={workspaceMode}
             markdownFiles={markdownFiles}
+            skillFiles={skillFiles}
             selectedFile={selectedEnvFile}
             onSelectFile={handleSelectEnvFile}
           />
@@ -747,9 +1075,11 @@ function StudioWorkspace() {
               setIsOutputDrawerOpen(false);
               setIsTreePanelOpen(false);
             }}
+            workspaceMode={workspaceMode}
             baseJsonString={OPENCODE_BASE_JSON_STRING}
             fullJsonString={jsonString}
             markdownFiles={markdownFiles}
+            skillFiles={skillFiles}
             agentCount={agentCount}
             subagentCount={subagentCount}
             connectionCount={edges.length}
@@ -769,6 +1099,11 @@ function StudioWorkspace() {
               updateCardData(nodeId, (prev) => ({ ...prev, prompt: nextPrompt }))
             }
             onOpenPromptModal={setPromptModalNodeId}
+            selectedSkillId={selectedSkillNode?.id ?? null}
+            selectedSkillContent={selectedSkillNode?.data.content ?? null}
+            onChangeSkillContent={(skillId, nextContent) =>
+              updateSkillData(skillId, (prev) => ({ ...prev, content: nextContent }))
+            }
           />
 
           <HelpManualModal
@@ -778,10 +1113,6 @@ function StudioWorkspace() {
 
           <PromptEditorModal
             node={promptModalNode}
-            teamName={teamName}
-            onChangePrompt={(nodeId, nextPrompt) =>
-              updateCardData(nodeId, (prev) => ({ ...prev, prompt: nextPrompt }))
-            }
             onClose={() => setPromptModalNodeId(null)}
           />
         </main>

@@ -5,8 +5,10 @@ import type {
   CustomFieldType,
   DelegationFlowEdge,
   GeneratedMarkdownFile,
+  GeneratedSkillFile,
   OpenCodeAgentData,
   OpenCodeFlowNode,
+  OpenCodeSkillFlowNode,
   PermissionEffect,
   PermissionRule,
 } from '../types/schema';
@@ -26,6 +28,13 @@ export const HORIZONTAL_SPLIT_Y = 0;
 export const OPENCODE_EMPTY_DIRS = [
   'commands',
   'skills',
+  'tools',
+  'plugins',
+  'modes',
+] as const;
+
+export const OPENCODE_STATIC_EMPTY_DIRS = [
+  'commands',
   'tools',
   'plugins',
   'modes',
@@ -154,11 +163,83 @@ export function createStarterAgentNode(): OpenCodeFlowNode {
       disable: false,
       prompt:
         'You are the primary coding agent. Delegate focused code reviews and read-only checks to specialized subagents when appropriate.',
+      skills: ['code-review'],
       permissions: [
         { id: 'perm_edit', action: 'edit', resource: '*', effect: 'allow' },
         { id: 'perm_shell', action: 'shell', resource: '*', effect: 'ask' },
       ],
       customFields: [],
+    },
+  };
+}
+
+export function createStarterSkillNodes(): OpenCodeSkillFlowNode[] {
+  return [
+    {
+      id: 'skill_starter_code_review',
+      type: 'opencodeSkill',
+      position: { x: -390, y: -160 },
+      data: {
+        skillKey: 'code-review',
+        description:
+          'Sprawdza diffy, regresje bezpieczeństwa, edge-case’y oraz jakość typów przed mergem.',
+        triggers: ['review', 'pr-check', 'audit'],
+        color: '',
+        content: [
+          '# Code Review Checklist',
+          '',
+          '1. Sprawdź zmiany w logice biznesowej oraz obsługę błędów.',
+          '2. Zweryfikuj zgodność typów TypeScript i potencjalne wycieki danych.',
+          '3. Wskaż konkretne linie i zaproponuj zwięzłe poprawki.',
+        ].join('\n'),
+      },
+    },
+    {
+      id: 'skill_starter_git_release',
+      type: 'opencodeSkill',
+      position: { x: 40, y: -160 },
+      data: {
+        skillKey: 'git-release',
+        description:
+          'Przygotowuje opis wydania (changelog), weryfikuje tagi wersji oraz checklistę przed publikacją.',
+        triggers: ['release', 'changelog', 'tag'],
+        color: '',
+        content: [
+          '# Git Release Workflow',
+          '',
+          '1. Zbierz commity od ostatniego taga wersji.',
+          '2. Pogrupuj zmiany na funkcje, poprawki i zmiany krytyczne.',
+          '3. Potwierdź zielony build przed utworzeniem taga.',
+        ].join('\n'),
+      },
+    },
+  ];
+}
+
+export function createNewSkillNode(
+  existingSkills: OpenCodeSkillFlowNode[]
+): OpenCodeSkillFlowNode {
+  const index = existingSkills.length;
+  const col = index % 3;
+  const row = Math.floor(index / 3);
+
+  return {
+    id: createId('skill'),
+    type: 'opencodeSkill',
+    position: {
+      x: -390 + col * 430,
+      y: -160 + row * 480,
+    },
+    data: {
+      skillKey: `skill-${index + 1}`,
+      description: '',
+      triggers: [],
+      color: '',
+      content: [
+        '# Instrukcja skilla',
+        '',
+        'Opisz procedurę krok po kroku, którą OpenCode załaduje po dopasowaniu tego skilla.',
+      ].join('\n'),
     },
   };
 }
@@ -194,6 +275,7 @@ export function createNewAgentNode(
           disable: false,
           prompt:
             'Analyze the task and coordinate specialized subagents using clean delegation rules.',
+          skills: [],
           permissions: [
             { id: createId('perm'), action: 'read', resource: '*', effect: 'allow' },
             { id: createId('perm'), action: 'edit', resource: '*', effect: 'ask' },
@@ -214,6 +296,7 @@ export function createNewAgentNode(
           disable: false,
           prompt:
             'Inspect code changes carefully for bugs, edge cases, and regressions. Do not modify files.',
+          skills: [],
           permissions: [
             { id: createId('perm'), action: 'edit', resource: '*', effect: 'deny' },
             { id: createId('perm'), action: 'shell', resource: '*', effect: 'deny' },
@@ -298,6 +381,31 @@ export function serializeToOpenCodeJson(
           map[resource] = rule.effect;
           permissionObj[action] = map;
         }
+      }
+    }
+
+    // Przypisane skille projektu zapisujemy w `permission.skill`
+    if (Array.isArray(data.skills) && data.skills.length > 0) {
+      const existingSkillPerm = permissionObj.skill;
+      const skillMap: Record<string, string> =
+        typeof existingSkillPerm === 'object' &&
+        existingSkillPerm !== null &&
+        !Array.isArray(existingSkillPerm)
+          ? { ...(existingSkillPerm as Record<string, string>) }
+          : typeof existingSkillPerm === 'string'
+            ? { '*': existingSkillPerm }
+            : {};
+
+      for (const skillKey of data.skills) {
+        const cleanSkill = sanitizeSlug(skillKey, '');
+        if (!cleanSkill) continue;
+        if (!(cleanSkill in skillMap)) {
+          skillMap[cleanSkill] = 'allow';
+        }
+      }
+
+      if (Object.keys(skillMap).length > 0) {
+        permissionObj.skill = skillMap;
       }
     }
 
@@ -415,7 +523,7 @@ export function serializeAgentsToMarkdownFiles(
       lines.push(`${k}: ${formatYamlScalar(field.value)}`);
     }
 
-    // Połączenie reguł uprawnień karty oraz wychodzących krawędzi delegowania subagentów
+    // Połączenie reguł uprawnień karty, przypisanych skilli oraz wychodzących krawędzi delegowania subagentów
     const combinedPermissions: Array<{
       action: string;
       resource: string;
@@ -427,6 +535,23 @@ export function serializeAgentsToMarkdownFiles(
         resource: r.resource.trim() || '*',
         effect: r.effect,
       }));
+
+    if (Array.isArray(data.skills)) {
+      for (const skillKey of data.skills) {
+        const cleanSkill = sanitizeSlug(skillKey, '');
+        if (!cleanSkill) continue;
+        const alreadyPresent = combinedPermissions.some(
+          (p) => p.action === 'skill' && p.resource === cleanSkill
+        );
+        if (!alreadyPresent) {
+          combinedPermissions.push({
+            action: 'skill',
+            resource: cleanSkill,
+            effect: 'allow',
+          });
+        }
+      }
+    }
 
     const outgoingEdges = edges.filter((e) => e.source === node.id);
     for (const edge of outgoingEdges) {
@@ -464,6 +589,54 @@ export function serializeAgentsToMarkdownFiles(
       archivePath,
       mode: data.mode,
       color: data.color.trim(),
+      content: lines.join('\n'),
+    };
+  });
+}
+
+/**
+ * Serializacja kart skilli do plików `.opencode/skills/<skillKey>/SKILL.md`
+ * zgodnie ze standardem OpenCode (frontmatter YAML + treść Markdown).
+ */
+export function serializeSkillsToMarkdownFiles(
+  skillNodes: OpenCodeSkillFlowNode[]
+): GeneratedSkillFile[] {
+  return skillNodes.map((node) => {
+    const { data } = node;
+    const cleanKey = sanitizeSlug(data.skillKey, 'skill');
+    const relativePath = `${cleanKey}/SKILL.md`;
+    const archivePath = `.opencode/skills/${relativePath}`;
+
+    const cleanTriggers = data.triggers
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    const lines: string[] = ['---', `name: ${formatYamlScalar(cleanKey)}`];
+    if (data.description.trim()) {
+      lines.push(`description: ${formatYamlScalar(data.description.trim())}`);
+    }
+    if (cleanTriggers.length > 0) {
+      lines.push('triggers:');
+      for (const trigger of cleanTriggers) {
+        lines.push(`  - ${formatYamlScalar(trigger)}`);
+      }
+    }
+    lines.push('---');
+
+    if (data.content.trim()) {
+      lines.push('');
+      lines.push(data.content.trim());
+    }
+    lines.push('');
+
+    return {
+      nodeId: node.id,
+      skillKey: cleanKey,
+      relativePath,
+      archivePath,
+      color: data.color.trim(),
+      description: data.description.trim(),
+      triggers: cleanTriggers,
       content: lines.join('\n'),
     };
   });
@@ -749,6 +922,19 @@ export function parseOpenCodeJson(
 
     const cleanSlug = sanitizeSlug(agentKey);
     const descriptionText = typeof obj.description === 'string' ? obj.description : '';
+    const extractedSkills: string[] = [];
+    const filteredPermissions: PermissionRule[] = [];
+
+    for (const perm of permissions) {
+      if (perm.action === 'skill' && perm.resource !== '*' && perm.effect === 'allow') {
+        const cleanSkill = sanitizeSlug(perm.resource, '');
+        if (cleanSkill && !extractedSkills.includes(cleanSkill)) {
+          extractedSkills.push(cleanSkill);
+          continue;
+        }
+      }
+      filteredPermissions.push(perm);
+    }
 
     nodes.push({
       id: nodeId,
@@ -772,7 +958,8 @@ export function parseOpenCodeJson(
         hidden: Boolean(obj.hidden),
         disable: Boolean(obj.disable),
         prompt: typeof obj.prompt === 'string' ? obj.prompt : '',
-        permissions,
+        skills: extractedSkills,
+        permissions: filteredPermissions,
         customFields,
       },
     });
@@ -877,6 +1064,7 @@ export function parseMarkdownTeamFiles(
       hidden: false,
       disable: false,
       prompt: body,
+      skills: [],
       permissions: [],
       customFields: [],
     };
@@ -899,6 +1087,14 @@ export function parseMarkdownTeamFiles(
           targetRef: resource,
           effect,
         });
+      } else if (action === 'skill' && resource !== '*' && effect === 'allow') {
+        const cleanSkill = sanitizeSlug(resource, '');
+        if (cleanSkill) {
+          const nextSkills = data.skills ?? [];
+          if (!nextSkills.includes(cleanSkill)) {
+            data.skills = [...nextSkills, cleanSkill];
+          }
+        }
       } else {
         data.permissions.push({
           id: createId('perm'),

@@ -22,6 +22,8 @@ export interface CustomField {
   value: string | number | boolean;
 }
 
+export type WorkspaceMode = 'agents' | 'skills';
+
 export interface OpenCodeAgentData extends Record<string, unknown> {
   agentKey: string;
   avatarId?: string;
@@ -35,11 +37,22 @@ export interface OpenCodeAgentData extends Record<string, unknown> {
   hidden: boolean;
   disable: boolean;
   prompt: string;
+  skills?: string[];
   permissions: PermissionRule[];
   customFields: CustomField[];
 }
 
 export type OpenCodeFlowNode = Node<OpenCodeAgentData, 'opencodeAgent'>;
+
+export interface OpenCodeSkillData extends Record<string, unknown> {
+  skillKey: string;
+  description: string;
+  triggers: string[];
+  color: string;
+  content: string;
+}
+
+export type OpenCodeSkillFlowNode = Node<OpenCodeSkillData, 'opencodeSkill'>;
 
 export interface DelegationEdgeData extends Record<string, unknown> {
   effect: PermissionEffect;
@@ -55,6 +68,17 @@ export interface GeneratedMarkdownFile {
   archivePath: string;
   mode: AgentMode;
   color: string;
+  content: string;
+}
+
+export interface GeneratedSkillFile {
+  nodeId: string;
+  skillKey: string;
+  relativePath: string;
+  archivePath: string;
+  color: string;
+  description: string;
+  triggers: string[];
   content: string;
 }
 

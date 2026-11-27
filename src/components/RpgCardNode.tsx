@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import {
+  Check,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -88,9 +89,11 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
   const {
     teamName,
     activeAvatarStyle,
+    availableSkills,
     updateCardData,
     duplicateCard,
     deleteCard,
+    toggleAgentSkill,
     openPromptModal,
   } = useCanvasActions();
   const [showPrompt, setShowPrompt] = useState(false);
@@ -109,6 +112,10 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
   const fullRef = resolveAgentRef(data.agentKey, teamName);
   const avatar = getAvatarById(data.avatarId, roleZone);
   const isPendingAvatar = isUnknownAvatarId(data.avatarId);
+
+  const validSkillKeys = new Set(availableSkills.map((s) => s.skillKey));
+  const assignedSkillKeys = (data.skills ?? []).filter((key) => validSkillKeys.has(key));
+  const assignedSkillCount = assignedSkillKeys.length;
 
   useEffect(() => {
     setAvatarFailed(false);
@@ -450,26 +457,40 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
             </span>
           </button>
 
-          {/* Prawy górny róg: ikony duplikowania i usuwania */}
-          <div className="nodrag flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => duplicateCard(id)}
-              title="Duplikuj kartę"
-              aria-label="Duplikuj kartę"
-              className="rounded-[2px] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+          {/* Prawy górny róg: ikony duplikowania i usuwania oraz liczba skilli bezpośrednio pod nimi */}
+          <div className="nodrag flex flex-col items-end gap-2 shrink-0">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => duplicateCard(id)}
+                title="Duplikuj kartę"
+                aria-label="Duplikuj kartę"
+                className="rounded-[2px] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <Copy className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteCard(id)}
+                title="Usuń kartę"
+                aria-label="Usuń kartę"
+                className="rounded-[2px] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--status-deny)] cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div
+              title={`Liczba przypisanych skilli: ${assignedSkillCount}`}
+              aria-label={`Liczba przypisanych skilli: ${assignedSkillCount}`}
+              className="inline-flex min-w-[26px] items-center justify-center rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-1.5 py-0.5 font-mono text-sm font-bold leading-none tabular-nums"
+              style={{
+                color: assignedSkillCount > 0 ? accentColor : 'var(--text-muted)',
+                borderColor: assignedSkillCount > 0 ? accentColor : 'var(--border-subtle)',
+              }}
             >
-              <Copy className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => deleteCard(id)}
-              title="Usuń kartę"
-              aria-label="Usuń kartę"
-              className="rounded-[2px] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--status-deny)] cursor-pointer"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
+              {assignedSkillCount}
+            </div>
           </div>
         </div>
 
@@ -1012,6 +1033,55 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
                     <X className="h-3 w-3" />
                   </button>
                 </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Sekcja 2B: Skille projektu przypisane do agenta */}
+      <div className="space-y-2 border-b border-[var(--border-subtle)] px-4 py-2.5">
+        <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+          <span>Skille projektu</span>
+          <span className="tabular-nums">
+            {assignedSkillCount}/{availableSkills.length}
+          </span>
+        </div>
+
+        {availableSkills.length === 0 ? (
+          <div className="rounded-[2px] border border-dashed border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--text-muted)]">
+            Brak zdefiniowanych skilli — przełącz widok na „Skille”, aby dodać nowe.
+          </div>
+        ) : (
+          <div className="nodrag flex flex-wrap gap-1.5">
+            {availableSkills.map((skill) => {
+              const isAssigned = assignedSkillKeys.includes(skill.skillKey);
+              return (
+                <button
+                  key={skill.nodeId}
+                  type="button"
+                  onClick={() => toggleAgentSkill(id, skill.skillKey)}
+                  title={skill.description || `Przełącz skill ${skill.skillKey}`}
+                  aria-pressed={isAssigned}
+                  className="inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-1 font-mono text-[11px] transition-colors cursor-pointer"
+                  style={{
+                    borderColor: isAssigned ? accentColor : 'var(--border-subtle)',
+                    backgroundColor: isAssigned ? accentSoft : 'var(--surface-inset)',
+                    color: isAssigned ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  <span
+                    className="flex h-3.5 w-3.5 items-center justify-center rounded-[1px] border"
+                    style={{
+                      borderColor: isAssigned ? accentColor : 'var(--border-strong)',
+                      backgroundColor: isAssigned ? accentColor : 'transparent',
+                      color: isAssigned ? 'var(--surface-primary)' : 'transparent',
+                    }}
+                  >
+                    <Check className="h-2.5 w-2.5 stroke-[3]" />
+                  </span>
+                  <span className="truncate max-w-[150px]">{skill.skillKey}</span>
+                </button>
               );
             })}
           </div>

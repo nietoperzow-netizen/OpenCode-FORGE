@@ -28,8 +28,11 @@ Aktualnie system posiada **10 bazowych czarno-białych portretów pixel art** (b
 Aktualnie eksport tworzy kompletną strukturę katalogu `.opencode/` wraz z wygenerowanymi plikami agentów (`agents/[team]/<name>.md`), konfiguracją `opencode.json`, bazowym `package.json` oraz pustymi katalogami roboczymi (`commands/`, `skills/`, `tools/`, `plugins/`, `modes/`).
 
 ### Planowane kolejne moduły kreatora:
-- **Generator `skills/` (`SKILL.md`)**:
-  - Wizualny edytor umiejętności ładowanych na żądanie przez agentów (`skills/<nazwa>/SKILL.md`).
+- **Generator `skills/` (`SKILL.md`) oraz samodzielna warstwa płótna dla Skillów**:
+  - **Przełącznik przestrzeni w górnym pasku**: Zamiana przycisków dodawania kart na przełącznik **`[ Agenci ]` | `[ Skille ]`**, umożliwiający płynne przełączanie między płótnem definicji agentów a osobnym płótnem zarządzania umiejętnościami (`skills/<nazwa>/SKILL.md`).
+  - **Karty Skillów na płótnie**: Niezależna warstwa kart reprezentujących umiejętności OpenCode (z nagłówkiem `SKILL`, opisem oraz triggerami wywołania).
+  - **Adaptacja panelu bocznego**: Drzewo środowiska .opencode oraz lista w panelu bocznym dynamicznie dopasowują się do wybranej przestrzeni, prezentując pliki skilli i podgląd ich definicji w Markdown.
+  - **Integracja skillów na kartach agentów**: Każdy agent wyświetla listę przypisanych skillów w formie interaktywnych przycisków / tickmarków do zaznaczenia, a ich łączna liczba prezentowana jest jako czytelna cyfra umieszczona na prawo od avataru i bezpośrednio pod ikonami kopiowania i kosza w prawym górnym rogu karty agenta.
   - Możliwość przypinania zdefiniowanych umiejętności bezpośrednio do wybranych kart Agentów i Subagentów (reguły `permission.skill`).
 - **Generator własnych komend slash (`commands/*.md`)**:
   - Tworzenie szablonów poleceń (np. `/review-pr` → `commands/review-pr.md`) z powiązaniem z docelowym agentem i argumentami wywołania.

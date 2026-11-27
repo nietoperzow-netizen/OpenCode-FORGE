@@ -5,12 +5,12 @@
 **OPENCODE FORGE** (`v0.9.0`) to wizualny konfigurator drużyn agentów i subagentów AI dla narzędzia **OpenCode**, oparty na interaktywnym płótnie (canvas).
 
 Zamiast ręcznie pisać zagnieżdżone pliki konfiguracyjne i pilnować składni YAML lub JSON, możesz:
-1. Układać karty **Agentów** i **Subagentów** na jednej, poziomo podzielonej przestrzeni roboczej (zaznaczenie karty unosi ją delikatnie nad płótno z kierunkowym cieniem i poświatą, a także automatycznie synchronizuje podświetlenie jej artefaktów w panelach bocznych).
-2. Konfigurować wszystkie parametry wspierane przez dokumentację OpenCode (`mode`, `model`, `temperature`, `top_p`, `steps`, `hidden`, `disable`, `color`, `permissions` oraz prompt systemowy).
+1. Układać karty **Agentów** i **Subagentów** na poziomo podzielonej przestrzeni roboczej oraz przełączać widok płótna na osobną warstwę **Skille** (przełącznik **Agenci | Skille** na górnym pasku).
+2. Konfigurować wszystkie parametry wspierane przez dokumentację OpenCode (`mode`, `model`, `temperature`, `top_p`, `steps`, `hidden`, `disable`, `color`, `permissions`, przypisane `skills` oraz prompt systemowy).
 3. Łączyć karty liniami delegowania, które automatycznie zapisują uprawnienia wywoływania subagentów (`allow`, `ask`, `deny`).
 4. Eksportować gotową konfigurację bez duplikowania danych:
-   - **kompletne środowisko `.opencode/`** (paczka `.zip` lub bezpośredni zapis do folderu na dysku) zawierające bazowy `opencode.json` (bez powielonej sekcji agentów), `package.json`, definicje agentów w `agents/[drużyna]/<nazwa>.md` oraz puste foldery `commands/`, `skills/`, `tools/`, `plugins/` i `modes/`,
-   - **listę plików `.md`** (z ikoną celownika do szybkiego wycentrowania kamery na karcie) wraz z przyciskiem **Zobacz drzewo środowiska**, który wysuwa obok panel z pełnym drzewem bieżących zmian,
+   - **kompletne środowisko `.opencode/`** (paczka `.zip` lub bezpośredni zapis do folderu na dysku) zawierające bazowy `opencode.json` (bez powielonej sekcji agentów), `package.json`, definicje agentów w `agents/[drużyna]/<nazwa>.md`, definicje skilli w `skills/<nazwa>/SKILL.md` oraz puste foldery `commands/`, `tools/`, `plugins/` i `modes/`,
+   - **listę plików `.md`** (agentów albo `SKILL.md` skilli w zależności od aktywnego płótna, z ikoną celownika do szybkiego wycentrowania kamery) wraz z przyciskiem **Zobacz drzewo środowiska**, który wysuwa obok panel z podświetleniem aktywnie edytowanego katalogu,
    - **pojedynczy plik `opencode.json`** (przycisk **`.json`**) — po potwierdzeniu komunikatu pobiera wyłącznie jeden plik JSON z zapisaną w nim konfiguracją agentów (bez plików `.md`).
 5. Wczytywać istniejące foldery `.opencode/` albo pojedyncze pliki `opencode.json` / `.jsonc` z konfiguracją agentów przez przycisk **Wczytaj** (otwiera panel *Import .opencode*; prezentowane w nim drzewo pokazuje statyczny obraz zasobu z dysku, a nie modyfikacje z płótna).
 6. W każdej chwili otworzyć ten podręcznik bezpośrednio w aplikacji przez przycisk **Pomoc** na górnym pasku (pomiędzy **Dopasuj** a **Wczytaj**).
@@ -44,7 +44,7 @@ Każda karta na płótnie odwzorowuje pojedynczego agenta (jeden plik `.md` lub 
 - **Nazwa / identyfikator agenta** (np. `coder`, `reviewer`) — służy jednocześnie jako nazwa pliku `.md` oraz klucz obiektu w `opencode.json`.
 - **Kompaktowy przełącznik trybu (`primary / all / subagent`)** — umieszczony bezpośrednio pod nazwą agenta, określa sposób uruchamiania agenta w OpenCode.
 - **Powiększony kwadratowy avatar pixel art** — nowa karta startuje z kanciastym znakiem zapytania **`?`**, który po wpisaniu nazwy i opisu roli automatycznie zamienia się w dopasowany kontekstowo portret z serii wybranej w menu **Styl** (*Wszystkie*, *Cyberpunk*, *The Office*). Późniejsza zmiana trybu lub strefy nie nadpisuje avataru; w dowolnej chwili możesz go też zmienić ręcznie kliknięciem w obrazek.
-- **Akcje karty** — przyciski duplikowania i usuwania karty w prawym górnym narożniku.
+- **Akcje karty i licznik skilli** — przyciski duplikowania i usuwania karty w prawym górnym narożniku (na prawo od avatara), a bezpośrednio pod nimi cyfra wskazująca liczbę przypisanych do agenta skilli.
 - **Pole `description`** — pełnej szerokości opis roli agenta pod blokiem nagłówka; OpenCode wykorzystuje go m.in. do automatycznego dobierania właściwego subagenta.
 
 ### B. Model i parametry generowania
@@ -61,8 +61,13 @@ Każda karta na płótnie odwzorowuje pojedynczego agenta (jeden plik `.md` lub 
 ### D. Macierz uprawnień (`permissions`)
 - **Natywne narzędzia OpenCode** (`read`, `edit`, `write`, `shell`, `webfetch`, `grep`, `glob`, `list`, `skill`, `todowrite`): każde kliknięcie przełącza regułę pomiędzy `allow` → `ask` → `deny` → `—` (brak nadpisania).
 - **Własne reguły (`+ reguła`)**: pozwalają zdefiniować szczegółowe zasady w formacie OpenCode V2 (`action`, `resource`, `effect`), np. `action: shell`, `resource: "git status *"`, `effect: allow`.
+- **Skille projektu (tickmarki)**: globalna lista skilli zdefiniowanych na płótnie **Skille** dostępna na każdej karcie agenta w formie klikalnych przycisków z zaznaczeniem (tickmark).
 
-### E. Prompt Markdown i własne pola
+### E. Przestrzeń Skille (`skills/<nazwa>/SKILL.md`)
+- **Przełącznik `Agenci | Skille`** w górnym pasku przełącza płótno na osobną warstwę kart skilli oraz dostosowuje listę i podgląd `.md` w panelu **Wynik .opencode** i w drzewie środowiska.
+- Każda karta skilla zawiera nagłówek **`SKILL`**, identyfikator (`skills/<nazwa>/SKILL.md`), opis (`description`), listę **triggerów wywołania** oraz treść instrukcji **Markdown** zapisywaną w `SKILL.md`.
+
+### F. Prompt Markdown i własne pola
 - **Prompt Markdown** — treść instrukcji systemowej zapisywana poniżej linii `---` w plikach `.md` (oraz jako `prompt` w `opencode.json`). Możesz ją edytować na żywo w trzech zsynchronizowanych miejscach:
   - bezpośrednio w rozwijanym polu na karcie (z możliwością rozciągnięcia w dół),
   - w szerokim oknie modalnym stylizowanym na kartotekę agenta (ikona powiększenia obok etykiety `Prompt Markdown` oraz wewnątrz pola tekstowego),

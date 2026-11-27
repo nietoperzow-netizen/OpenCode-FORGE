@@ -6,8 +6,9 @@ import {
   Maximize2,
   PackageOpen,
   Palette,
-  Plus,
+  Sparkles,
   Upload,
+  Users,
 } from 'lucide-react';
 import {
   AVATAR_STYLE_OPTIONS,
@@ -15,7 +16,7 @@ import {
 } from '../data/avatarLibrary';
 import { sanitizeTeamPath } from '../schema/opencodeAdapter';
 import { THEME_PALETTES, type ThemeId } from '../theme/palettes';
-import type { AgentZone } from '../types/schema';
+import type { WorkspaceMode } from '../types/schema';
 
 interface TopToolbarProps {
   activeTheme: ThemeId;
@@ -24,7 +25,10 @@ interface TopToolbarProps {
   onChangeAvatarStyle: (style: AvatarStyleFilter) => void;
   teamName: string;
   onChangeTeamName: (team: string) => void;
-  onAddCard: (zone: AgentZone) => void;
+  workspaceMode: WorkspaceMode;
+  onChangeWorkspaceMode: (mode: WorkspaceMode) => void;
+  agentTotalCount: number;
+  skillCount: number;
   onFitView: () => void;
   onOpenHelp: () => void;
   onExportZip: () => void;
@@ -41,7 +45,10 @@ export function TopToolbar({
   onChangeAvatarStyle,
   teamName,
   onChangeTeamName,
-  onAddCard,
+  workspaceMode,
+  onChangeWorkspaceMode,
+  agentTotalCount,
+  skillCount,
   onFitView,
   onOpenHelp,
   onExportZip,
@@ -116,25 +123,47 @@ export function TopToolbar({
         </div>
       </div>
 
-      {/* Strefa 2: Akcje planszy oraz przycisk Pomoc dokładnie pomiędzy Dopasuj a Folder */}
+      {/* Strefa 2: Przełącznik przestrzeni roboczej (Agenci / Skille) oraz akcje planszy */}
       <div className="flex items-center gap-2 overflow-x-auto">
-        <button
-          type="button"
-          onClick={() => onAddCard('agent')}
-          className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-1.5 font-mono text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-agent)] hover:bg-[var(--surface-hover)] whitespace-nowrap shrink-0 cursor-pointer"
+        <div
+          role="tablist"
+          aria-label="Przestrzeń robocza płótna"
+          className="inline-flex items-center rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-0.5 font-mono shrink-0"
         >
-          <Plus className="h-3.5 w-3.5 text-[var(--accent-agent)]" />
-          <span>Agent</span>
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={workspaceMode === 'agents'}
+            onClick={() => onChangeWorkspaceMode('agents')}
+            title="Przestrzeń definicji agentów i subagentów (.opencode/agents/)"
+            className={`inline-flex items-center gap-1.5 rounded-[1px] px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              workspaceMode === 'agents'
+                ? 'bg-[var(--surface-elevated)] text-[var(--accent-agent)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span>Agenci</span>
+            <span className="text-[10px] opacity-75 tabular-nums">{agentTotalCount}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => onAddCard('subagent')}
-          className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-1.5 font-mono text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-subagent)] hover:bg-[var(--surface-hover)] whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Plus className="h-3.5 w-3.5 text-[var(--accent-subagent)]" />
-          <span>Subagent</span>
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={workspaceMode === 'skills'}
+            onClick={() => onChangeWorkspaceMode('skills')}
+            title="Przestrzeń zarządzania skillami (.opencode/skills/)"
+            className={`inline-flex items-center gap-1.5 rounded-[1px] px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              workspaceMode === 'skills'
+                ? 'bg-[var(--surface-elevated)] text-[var(--accent-primary)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Skille</span>
+            <span className="text-[10px] opacity-75 tabular-nums">{skillCount}</span>
+          </button>
+        </div>
 
         <button
           type="button"

@@ -10,20 +10,27 @@ import {
   FolderTree,
   Maximize2,
   PackageOpen,
+  Sparkles,
   Upload,
   X,
 } from 'lucide-react';
 import { OPENCODE_PACKAGE_JSON_STRING } from '../schema/opencodeAdapter';
-import type { GeneratedMarkdownFile } from '../types/schema';
+import type {
+  GeneratedMarkdownFile,
+  GeneratedSkillFile,
+  WorkspaceMode,
+} from '../types/schema';
 import { supportsDirectoryPicker } from '../utils/folderReader';
 import type { SelectedEnvironmentFile } from './EnvironmentTreePanel';
 
 interface JsonDrawerProps {
   isOpen: boolean;
   onClose: () => void;
+  workspaceMode: WorkspaceMode;
   baseJsonString: string;
   fullJsonString: string;
   markdownFiles: GeneratedMarkdownFile[];
+  skillFiles: GeneratedSkillFile[];
   agentCount: number;
   subagentCount: number;
   connectionCount: number;
@@ -41,14 +48,19 @@ interface JsonDrawerProps {
   selectedNodePrompt: string | null;
   onChangeNodePrompt: (nodeId: string, nextPrompt: string) => void;
   onOpenPromptModal: (nodeId: string) => void;
+  selectedSkillId: string | null;
+  selectedSkillContent: string | null;
+  onChangeSkillContent: (skillId: string, nextContent: string) => void;
 }
 
 export function JsonDrawer({
   isOpen,
   onClose,
+  workspaceMode,
   baseJsonString,
   fullJsonString,
   markdownFiles,
+  skillFiles,
   agentCount,
   subagentCount,
   connectionCount,
@@ -66,6 +78,9 @@ export function JsonDrawer({
   selectedNodePrompt,
   onChangeNodePrompt,
   onOpenPromptModal,
+  selectedSkillId,
+  selectedSkillContent,
+  onChangeSkillContent,
 }: JsonDrawerProps) {
   const [activeTab, setActiveTab] = useState<'markdown' | 'json'>('markdown');
   const [mdViewMode, setMdViewMode] = useState<'preview' | 'edit_prompt'>('preview');
@@ -85,16 +100,31 @@ export function JsonDrawer({
       } else {
         onSelectFile({ kind: 'opencode_json' });
       }
+    } else if (
+      selectedFile.kind === 'skill_md' &&
+      !skillFiles.some((f) => f.nodeId === selectedFile.skillId)
+    ) {
+      if (skillFiles.length > 0) {
+        onSelectFile({ kind: 'skill_md', skillId: skillFiles[0].nodeId });
+      } else {
+        onSelectFile({ kind: 'opencode_json' });
+      }
     }
-  }, [markdownFiles, selectedFile, onSelectFile]);
+  }, [markdownFiles, skillFiles, selectedFile, onSelectFile]);
 
-  // Gdy użytkownik kliknie plik w wysuwanym drzewie obok, automatycznie pokazujemy jego treść w zakładce podglądu
   const handleSelectAgentFromList = (nodeId: string) => {
     setActiveTab('markdown');
     onSelectFile({ kind: 'agent_md', nodeId });
   };
 
+  const handleSelectSkillFromList = (skillId: string) => {
+    setActiveTab('markdown');
+    onSelectFile({ kind: 'skill_md', skillId });
+  };
+
   if (!isOpen) return null;
+
+  const isSkillsWorkspace = workspaceMode === 'skills';
 
   const activeMdFile =
     selectedFile.kind === 'agent_md'
@@ -103,19 +133,32 @@ export function JsonDrawer({
         null
       : null;
 
+  const activeSkillFile =
+    selectedFile.kind === 'skill_md'
+      ? skillFiles.find((f) => f.nodeId === selectedFile.skillId) ??
+        skillFiles[0] ??
+        null
+      : isSkillsWorkspace
+        ? skillFiles[0] ?? null
+        : null;
+
   const previewTitle =
     selectedFile.kind === 'opencode_json'
       ? '.opencode/opencode.json (baza)'
       : selectedFile.kind === 'package_json'
         ? '.opencode/package.json'
-        : activeMdFile?.archivePath ?? '.opencode/agents/';
+        : selectedFile.kind === 'skill_md' || (isSkillsWorkspace && activeSkillFile)
+          ? activeSkillFile?.archivePath ?? '.opencode/skills/'
+          : activeMdFile?.archivePath ?? '.opencode/agents/';
 
   const previewContent =
     selectedFile.kind === 'opencode_json'
       ? baseJsonString
       : selectedFile.kind === 'package_json'
         ? OPENCODE_PACKAGE_JSON_STRING
-        : activeMdFile?.content ?? '';
+        : selectedFile.kind === 'skill_md' || (isSkillsWorkspace && activeSkillFile)
+          ? activeSkillFile?.content ?? ''
+          : activeMdFile?.content ?? '';
 
   const activeJsonPreview =
     jsonMode === 'with_agents' ? fullJsonString : baseJsonString;
@@ -142,6 +185,18 @@ export function JsonDrawer({
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadSingleSkill = (skillFile: GeneratedSkillFile) => {
+    const blob = new Blob([skillFile.content], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${skillFile.skillKey}-SKILL.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const handleApplyPaste = () => {
     const result = onLoadPastedJson(pasteInput);
     if (result.ok) {
@@ -152,6 +207,10 @@ export function JsonDrawer({
       setPasteError(result.error);
     }
   };
+
+  const isViewingSkillPreview =
+    (selectedFile.kind === 'skill_md' || (isSkillsWorkspace && selectedFile.kind === 'agent_md')) &&
+    activeSkillFile !== null;
 
   return (
     <aside
@@ -167,10 +226,12 @@ export function JsonDrawer({
           >
             Środowisko .opencode
           </h2>
-          <div className="mt-0.5 flex items-center gap-2 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
             <span>{agentCount} Agenci</span>
             <span aria-hidden="true">·</span>
             <span>{subagentCount} Subagenci</span>
+            <span aria-hidden="true">·</span>
+            <span>{skillFiles.length} Skille</span>
             <span aria-hidden="true">·</span>
             <span>{connectionCount} Relacje</span>
           </div>
@@ -213,7 +274,9 @@ export function JsonDrawer({
                 : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
           >
-            Agenci .md ({markdownFiles.length})
+            {isSkillsWorkspace
+              ? `Skille .md (${skillFiles.length})`
+              : `Agenci .md (${markdownFiles.length})`}
           </button>
           <button
             type="button"
@@ -254,9 +317,92 @@ export function JsonDrawer({
       {/* Zawartość zakładki */}
       {activeTab === 'markdown' ? (
         <div className="flex flex-1 flex-col gap-3 overflow-hidden p-4">
-          {/* Przywrócona lista plików agentów .md */}
+          {/* Lista agentów albo lista skilli w zależności od aktywnego płótna */}
           <div className="max-h-48 overflow-y-auto rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1.5">
-            {markdownFiles.length === 0 ? (
+            {isSkillsWorkspace ? (
+              skillFiles.length === 0 ? (
+                <div className="px-3 py-4 text-center font-mono text-xs text-[var(--text-muted)]">
+                  Brak kart skilli na płótnie.
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {skillFiles.map((skill) => {
+                    const isActive =
+                      (selectedFile.kind === 'skill_md' &&
+                        selectedFile.skillId === skill.nodeId) ||
+                      (selectedFile.kind !== 'opencode_json' &&
+                        selectedFile.kind !== 'package_json' &&
+                        selectedFile.kind !== 'skill_md' &&
+                        activeSkillFile?.nodeId === skill.nodeId);
+                    const customHex = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(
+                      skill.color
+                    )
+                      ? skill.color
+                      : null;
+                    return (
+                      <div
+                        key={skill.nodeId}
+                        className={`flex items-stretch justify-between gap-2 overflow-hidden rounded-[2px] border pr-2.5 transition-colors ${
+                          customHex ? 'pl-0' : 'pl-2.5'
+                        } ${
+                          isActive
+                            ? 'border-[var(--border-strong)] bg-[var(--surface-elevated)]'
+                            : 'border-transparent hover:bg-[var(--surface-hover)]'
+                        }`}
+                      >
+                        <div className="flex min-w-0 flex-1 items-stretch gap-2">
+                          {customHex && (
+                            <span
+                              aria-hidden="true"
+                              className="w-[4px] shrink-0 self-stretch"
+                              style={{ backgroundColor: customHex }}
+                            />
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleSelectSkillFromList(skill.nodeId)}
+                            className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left cursor-pointer"
+                          >
+                            <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                            <span className="truncate font-mono text-xs font-medium text-[var(--text-primary)]">
+                              {skill.relativePath}
+                            </span>
+                            <span className="shrink-0 font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                              {skill.triggers.length} trig.
+                            </span>
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-0.5 py-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveTab('markdown');
+                              onFocusNode(skill.nodeId);
+                            }}
+                            title={`Wycentruj widok płótna na skillu ${skill.skillKey}`}
+                            aria-label={`Wycentruj widok na skillu ${skill.skillKey}`}
+                            className="rounded-[2px] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-inset)] hover:text-[var(--accent-primary)] cursor-pointer"
+                          >
+                            <Crosshair className="h-3.5 w-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadSingleSkill(skill)}
+                            title={`Pobierz ${skill.skillKey}-SKILL.md`}
+                            aria-label={`Pobierz ${skill.skillKey}-SKILL.md`}
+                            className="rounded-[2px] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-inset)] hover:text-[var(--text-primary)] cursor-pointer"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            ) : markdownFiles.length === 0 ? (
               <div className="px-3 py-4 text-center font-mono text-xs text-[var(--text-muted)]">
                 Brak kart agentów na płótnie.
               </div>
@@ -346,14 +492,39 @@ export function JsonDrawer({
             )}
           </div>
 
-          {/* Podgląd treści wybranego pliku albo bezpośrednia edycja promptu wybranego agenta */}
+          {/* Podgląd definicji wybranego pliku (.md agenta albo SKILL.md) */}
           <div className="flex flex-1 flex-col overflow-hidden rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)]">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 py-1.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
               <span className="truncate">{previewTitle}</span>
-              {selectedFile.kind === 'agent_md' &&
-              activeMdFile &&
-              selectedNodeId &&
-              selectedNodePrompt !== null ? (
+              {isViewingSkillPreview && selectedSkillId && selectedSkillContent !== null ? (
+                <div className="inline-flex items-center rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-0.5 text-[10px] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setMdViewMode('preview')}
+                    className={`rounded-[1px] px-1.5 py-0.5 transition-colors cursor-pointer ${
+                      mdViewMode === 'preview'
+                        ? 'bg-[var(--accent-agent-soft)] text-[var(--accent-primary)] font-semibold'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    Podgląd SKILL.md
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMdViewMode('edit_prompt')}
+                    className={`rounded-[1px] px-1.5 py-0.5 transition-colors cursor-pointer ${
+                      mdViewMode === 'edit_prompt'
+                        ? 'bg-[var(--accent-agent-soft)] text-[var(--accent-primary)] font-semibold'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    Edytuj treść
+                  </button>
+                </div>
+              ) : selectedFile.kind === 'agent_md' &&
+                activeMdFile &&
+                selectedNodeId &&
+                selectedNodePrompt !== null ? (
                 <div className="flex items-center gap-1 shrink-0">
                   <div className="inline-flex items-center rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-0.5 text-[10px]">
                     <button
@@ -390,15 +561,16 @@ export function JsonDrawer({
                   </button>
                 </div>
               ) : (
-                selectedFile.kind !== 'agent_md' &&
-                markdownFiles.length > 0 && (
+                (selectedFile.kind === 'opencode_json' || selectedFile.kind === 'package_json') &&
+                (isSkillsWorkspace ? skillFiles.length > 0 : markdownFiles.length > 0) && (
                   <button
                     type="button"
                     onClick={() =>
-                      onSelectFile({
-                        kind: 'agent_md',
-                        nodeId: markdownFiles[0].nodeId,
-                      })
+                      isSkillsWorkspace && skillFiles[0]
+                        ? onSelectFile({ kind: 'skill_md', skillId: skillFiles[0].nodeId })
+                        : markdownFiles[0]
+                          ? onSelectFile({ kind: 'agent_md', nodeId: markdownFiles[0].nodeId })
+                          : undefined
                     }
                     className="text-[10px] text-[var(--accent-primary)] hover:underline cursor-pointer shrink-0"
                   >
@@ -408,10 +580,28 @@ export function JsonDrawer({
               )}
             </div>
 
-            {selectedFile.kind === 'agent_md' &&
+            {isViewingSkillPreview &&
             mdViewMode === 'edit_prompt' &&
-            selectedNodeId &&
-            selectedNodePrompt !== null ? (
+            selectedSkillId &&
+            selectedSkillContent !== null ? (
+              <div className="flex flex-1 flex-col overflow-hidden">
+                <textarea
+                  value={selectedSkillContent}
+                  onChange={(e) => onChangeSkillContent(selectedSkillId, e.target.value)}
+                  placeholder="Wpisz treść instrukcji Markdown pliku SKILL.md..."
+                  aria-label="Edytor treści SKILL.md w panelu bocznym"
+                  className="flex-1 w-full resize-none bg-transparent p-3 font-mono text-xs leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                />
+                <div className="flex items-center justify-between border-t border-[var(--border-subtle)] px-3 py-1 font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                  <span>Synchronizacja na żywo z kartą skilla i SKILL.md</span>
+                  <span>{selectedSkillContent.length} zn.</span>
+                </div>
+              </div>
+            ) : selectedFile.kind === 'agent_md' &&
+              !isSkillsWorkspace &&
+              mdViewMode === 'edit_prompt' &&
+              selectedNodeId &&
+              selectedNodePrompt !== null ? (
               <div className="flex flex-1 flex-col overflow-hidden">
                 <textarea
                   value={selectedNodePrompt}

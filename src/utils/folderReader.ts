@@ -2,7 +2,11 @@ import {
   OPENCODE_EMPTY_DIRS,
   OPENCODE_PACKAGE_JSON_STRING,
 } from '../schema/opencodeAdapter';
-import type { GeneratedMarkdownFile, WorkspaceFileNode } from '../types/schema';
+import type {
+  GeneratedMarkdownFile,
+  GeneratedSkillFile,
+  WorkspaceFileNode,
+} from '../types/schema';
 
 export interface FolderScanResult {
   rootName: string;
@@ -285,7 +289,8 @@ export function findOpenCodeConfigJsonNode(
  */
 export async function writeTeamFilesToPickedDirectory(
   markdownFiles: GeneratedMarkdownFile[],
-  openCodeJsonString: string
+  openCodeJsonString: string,
+  skillFiles: GeneratedSkillFile[] = []
 ): Promise<string> {
   if (!supportsDirectoryPicker()) {
     throw new Error('Przeglądarka nie obsługuje bezpośredniego zapisu do folderu.');
@@ -328,7 +333,22 @@ export async function writeTeamFilesToPickedDirectory(
     await writable.close();
   }
 
+  const skillsRoot = await envRoot.getDirectoryHandle('skills', { create: true });
+  for (const skillFile of skillFiles) {
+    const parts = skillFile.relativePath.split('/').filter(Boolean);
+    const fileName = parts.pop()!;
+    let targetDir = skillsRoot;
+    for (const dirSegment of parts) {
+      targetDir = await targetDir.getDirectoryHandle(dirSegment, { create: true });
+    }
+    const fileHandle = await targetDir.getFileHandle(fileName, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(skillFile.content);
+    await writable.close();
+  }
+
   for (const emptyDir of OPENCODE_EMPTY_DIRS) {
+    if (emptyDir === 'skills') continue;
     await envRoot.getDirectoryHandle(emptyDir, { create: true });
   }
 
