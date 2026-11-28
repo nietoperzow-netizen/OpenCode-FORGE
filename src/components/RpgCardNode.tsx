@@ -11,7 +11,6 @@ import {
   Minus,
   Palette,
   Plus,
-  RefreshCw,
   Trash2,
   User,
   X,
@@ -19,7 +18,6 @@ import {
 import { useCanvasActions } from '../context/CanvasActionsContext';
 import {
   getAvatarById,
-  getNextAvatarId,
   isHiddenEasterEggAvatarId,
   isUnknownAvatarId,
   matchContextualAvatarId,
@@ -156,14 +154,6 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
     activeAvatarStyle,
     updateCardData,
   ]);
-
-  const handleCycleAvatar = () => {
-    setAvatarFailed(false);
-    updateCardData(id, (prev) => ({
-      ...prev,
-      avatarId: getNextAvatarId(prev.avatarId, roleZone),
-    }));
-  };
 
   const getWildcardEffect = (action: string): PermissionEffect | null => {
     const match = data.permissions.find(
@@ -425,17 +415,17 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
             </div>
           </div>
 
-          {/* Powiększony avatar wyrównany górną krawędzią do ikon akcji i dolną do wiersza nagłówka */}
+          {/* Powiększony avatar: kliknięcie otwiera okno terminala, na hover unosi się do góry */}
           <button
             type="button"
-            onClick={handleCycleAvatar}
+            onClick={() => openPromptModal(id)}
             title={
               isPendingAvatar
-                ? 'Oczekuje na nazwę i opis roli — kliknij, aby wybrać ręcznie'
-                : `Avatar: ${avatar.label} — kliknij, aby zmienić`
+                ? 'Otwórz kartotekę agenta, aby edytować prompt lub wybrać avatar'
+                : `${avatar.label} — kliknij, aby otworzyć edycję promptu i avatara`
             }
-            aria-label={`Zmień avatar (${avatar.label})`}
-            className="nodrag group relative h-[96px] w-[96px] shrink-0 overflow-hidden rounded-[2px] border bg-black transition-colors cursor-pointer"
+            aria-label={`Otwórz edycję promptu i avatara (${avatar.label})`}
+            className="nodrag relative h-[96px] w-[96px] shrink-0 overflow-hidden rounded-[2px] border bg-black transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-1 hover:shadow-[0_8px_16px_-4px_rgba(0,0,0,0.65)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] cursor-pointer"
             style={{ borderColor: accentColor }}
           >
             {!avatarFailed ? (
@@ -456,10 +446,6 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
                 <User className="h-6 w-6" />
               </div>
             )}
-
-            <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/55 opacity-0 transition-opacity group-hover:opacity-100">
-              <RefreshCw className="h-4 w-4 text-white" />
-            </span>
           </button>
 
           {/* Prawy górny róg: ikony duplikowania i usuwania oraz liczba skilli bezpośrednio pod nimi */}
