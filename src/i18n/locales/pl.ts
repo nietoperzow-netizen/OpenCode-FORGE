@@ -8,9 +8,13 @@ export const PL_TRANSLATIONS = {
   'toolbar.snap': 'Snap',
   'toolbar.fitView': 'Dopasuj',
   'toolbar.help': 'Pomoc',
+  'toolbar.options': 'Opcje',
   'toolbar.load': 'Wczytaj',
   'toolbar.output': 'Wynik .opencode',
   'toolbar.exportZip': 'Eksport ZIP',
+  'preset.applied': 'Załadowano szablon „{name}” ({agents} agentów, {skills} skilli).',
+  'project.resetStarter': 'Utworzono nowy projekt startowy (1 agent).',
+  'project.resetBlank': 'Wyczyszczono płótno — rozpoczęto pusty projekt.',
   'import.loadedJson': 'Wczytano opencode.json z {source} ({count} kart).',
   'import.loadedJsonInline': 'Załadowano konfigurację ({count} kart).',
   'import.loadedTeam':

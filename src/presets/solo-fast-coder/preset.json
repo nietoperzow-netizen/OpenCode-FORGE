@@ -1,0 +1,7 @@
+{
+  "id": "solo-fast-coder",
+  "name": "Solo Fast Coder",
+  "summary": "Lekki układ startowy dla szybkiego prototypowania: jeden główny coder i subagent eksploracji kodu.",
+  "teamName": "",
+  "tags": ["minimal", "solo", "fast"]
+}

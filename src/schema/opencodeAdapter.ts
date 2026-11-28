@@ -319,7 +319,8 @@ export function createNewAgentNode(
 export function serializeToOpenCodeJson(
   nodes: OpenCodeFlowNode[],
   edges: DelegationFlowEdge[],
-  teamName: string
+  teamName: string,
+  baseConfigObj?: Record<string, unknown>
 ): Record<string, unknown> {
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   const agentBlock: Record<string, Record<string, unknown>> = {};
@@ -441,8 +442,20 @@ export function serializeToOpenCodeJson(
     agentBlock[fullRef] = entry;
   }
 
+  const baseCopy: Record<string, unknown> = {};
+  if (baseConfigObj && typeof baseConfigObj === 'object') {
+    for (const [k, v] of Object.entries(baseConfigObj)) {
+      if (k === 'agent' || k === 'agents') continue;
+      baseCopy[k] = v;
+    }
+  }
+
   return {
-    $schema: 'https://opencode.ai/config.json',
+    $schema:
+      typeof baseCopy.$schema === 'string' && baseCopy.$schema.trim()
+        ? baseCopy.$schema
+        : 'https://opencode.ai/config.json',
+    ...baseCopy,
     agent: agentBlock,
   };
 }
@@ -1240,4 +1253,89 @@ export function parseMarkdownTeamFiles(
     edges,
     teamName: detectedTeam,
   };
+}
+
+/**
+ * Parser plików `.opencode/skills/<skillKey>/SKILL.md` (frontmatter YAML + treść Markdown).
+ */
+export function parseSkillMarkdownFiles(
+  files: MarkdownFileInput[]
+): OpenCodeSkillFlowNode[] {
+  const skills: OpenCodeSkillFlowNode[] = [];
+  const seen = new Set<string>();
+
+  files.forEach((file, index) => {
+    const normalizedPath = file.relativePath.replace(/\\/g, '/');
+    const cleanPath = normalizedPath.replace(/^.*?skills\//i, '');
+    const parts = cleanPath.split('/').filter(Boolean);
+    const dirSlug = parts.length >= 2 ? parts[parts.length - 2] : `skill-${index + 1}`;
+
+    const match = file.content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+    const yamlBlock = match ? match[1] : '';
+    const body = match ? match[2].trim() : file.content.trim();
+
+    let skillKey = sanitizeSlug(dirSlug, `skill-${index + 1}`);
+    let description = '';
+    const triggers: string[] = [];
+
+    const lines = yamlBlock.split(/\r?\n/);
+    let inTriggers = false;
+
+    for (const rawLine of lines) {
+      if (!rawLine.trim() || rawLine.trim().startsWith('#')) continue;
+
+      if (/^triggers:\s*$/.test(rawLine)) {
+        inTriggers = true;
+        continue;
+      }
+
+      if (inTriggers) {
+        const listMatch = rawLine.match(/^\s*-\s+(.*)$/);
+        if (listMatch) {
+          const item = unquoteYaml(listMatch[1]).trim();
+          if (item && !triggers.includes(item)) {
+            triggers.push(item);
+          }
+          continue;
+        }
+        inTriggers = false;
+      }
+
+      const kvMatch = rawLine.match(/^([a-zA-Z0-9_-]+):\s*(.*)$/);
+      if (!kvMatch) continue;
+      const [, key, rawVal] = kvMatch;
+      const val = unquoteYaml(rawVal).trim();
+      if (key === 'name' && val) {
+        skillKey = sanitizeSlug(val, skillKey);
+      } else if (key === 'description') {
+        description = val;
+      }
+    }
+
+    if (seen.has(skillKey)) {
+      skillKey = sanitizeSlug(`${skillKey}-${index + 1}`, `skill-${index + 1}`);
+    }
+    seen.add(skillKey);
+
+    const col = skills.length % 3;
+    const row = Math.floor(skills.length / 3);
+
+    skills.push({
+      id: createId('skill'),
+      type: 'opencodeSkill',
+      position: {
+        x: -390 + col * 430,
+        y: -160 + row * 480,
+      },
+      data: {
+        skillKey,
+        description,
+        triggers,
+        color: '',
+        content: body,
+      },
+    });
+  });
+
+  return skills;
 }

@@ -1,0 +1,7 @@
+{
+  "id": "security-audit",
+  "name": "Security Audit Team",
+  "summary": "Zespół audytu bezpieczeństwa z restrykcyjnymi uprawnieniami (read-only) oraz skanerami zależności i sekretów.",
+  "teamName": "sec",
+  "tags": ["security", "owasp", "read-only"]
+}

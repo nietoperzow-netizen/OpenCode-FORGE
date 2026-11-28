@@ -60,6 +60,13 @@ interface JsonDrawerProps {
   selectedSkillContent: string | null;
   onChangeSkillContent: (skillId: string, nextContent: string) => void;
   onOpenSkillModal: (skillId: string) => void;
+  configCardsSummary?: Array<{
+    id: string;
+    label: string;
+    enabled: boolean;
+    mcpCount: number;
+    providerCount: number;
+  }>;
 }
 
 export function JsonDrawer({
@@ -92,6 +99,7 @@ export function JsonDrawer({
   selectedSkillContent,
   onChangeSkillContent,
   onOpenSkillModal,
+  configCardsSummary = [],
 }: JsonDrawerProps) {
   const [activeTab, setActiveTab] = useState<'markdown' | 'json'>('markdown');
   const [mdViewMode, setMdViewMode] = useState<'preview' | 'edit_prompt'>('preview');
@@ -528,6 +536,37 @@ export function JsonDrawer({
                   </span>
                   <span className="text-[10px] text-[var(--text-muted)] shrink-0">baza</span>
                 </button>
+
+                {configCardsSummary.map((card) => (
+                  <div
+                    key={card.id}
+                    className="flex items-center justify-between gap-2 rounded-[2px] border border-transparent px-2.5 py-1 font-mono text-[11px] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
+                  >
+                    <span className="inline-flex min-w-0 items-center gap-2">
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor: card.enabled
+                            ? 'var(--status-allow)'
+                            : 'var(--text-muted)',
+                        }}
+                      />
+                      <span className="truncate">{card.label}</span>
+                      <span className="shrink-0 text-[10px] text-[var(--text-muted)] tabular-nums">
+                        {card.enabled ? 'ON' : 'OFF'}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onFocusNode(card.id)}
+                      title={`Wycentruj widok płótna na karcie ${card.label}`}
+                      aria-label={`Wycentruj widok na karcie ${card.label}`}
+                      className="rounded-[2px] p-1 text-[var(--text-muted)] hover:text-[var(--accent-config)] cursor-pointer shrink-0"
+                    >
+                      <Crosshair className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
               </div>
             ) : isSkillsWorkspace ? (
               skillFiles.length === 0 ? (

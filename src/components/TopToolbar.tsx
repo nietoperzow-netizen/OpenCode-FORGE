@@ -8,6 +8,7 @@ import {
   Maximize2,
   PackageOpen,
   Palette,
+  SlidersHorizontal,
   Sparkles,
   Upload,
   Users,
@@ -41,6 +42,8 @@ interface TopToolbarProps {
   onToggleOutputDrawer: () => void;
   isImportDrawerOpen: boolean;
   onToggleImportDrawer: () => void;
+  isOptionsDrawerOpen: boolean;
+  onToggleOptionsDrawer: () => void;
 }
 
 export function TopToolbar({
@@ -63,6 +66,8 @@ export function TopToolbar({
   onToggleOutputDrawer,
   isImportDrawerOpen,
   onToggleImportDrawer,
+  isOptionsDrawerOpen,
+  onToggleOptionsDrawer,
 }: TopToolbarProps) {
   const { t } = useI18n();
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
@@ -263,8 +268,22 @@ export function TopToolbar({
         </button>
       </div>
 
-      {/* Strefa 3: Wczytaj (Import .opencode / opencode.json), eksport ZIP, 3 motywy i podgląd wyników */}
+      {/* Strefa 3: Opcje, Wczytaj, eksport ZIP, 3 motywy i podgląd wyników */}
       <div className="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={onToggleOptionsDrawer}
+          title="Otwórz panel opcji (nowy projekt, lokalne i zdalne szablony .opencode)"
+          className={`inline-flex items-center gap-1.5 rounded-[2px] border px-3 py-1.5 font-mono text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            isOptionsDrawerOpen
+              ? 'border-[var(--accent-primary)] bg-[var(--accent-agent-soft)] text-[var(--text-primary)]'
+              : 'border-[var(--border-subtle)] bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">{t('toolbar.options')}</span>
+        </button>
+
         <button
           type="button"
           onClick={onToggleImportDrawer}

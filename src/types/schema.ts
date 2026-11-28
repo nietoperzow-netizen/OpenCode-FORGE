@@ -54,6 +54,52 @@ export interface OpenCodeSkillData extends Record<string, unknown> {
 
 export type OpenCodeSkillFlowNode = Node<OpenCodeSkillData, 'opencodeSkill'>;
 
+export type OpenCodeShareMode = '' | 'manual' | 'auto' | 'disabled';
+
+export type OpenCodeAutoupdateMode = 'inherit' | 'true' | 'false' | 'notify';
+
+export interface OpenCodeMcpEntry {
+  id: string;
+  key: string;
+  type: 'local' | 'remote';
+  command: string;
+  url: string;
+  enabled: boolean;
+  timeout: number | null;
+}
+
+export interface OpenCodeProviderEntry {
+  id: string;
+  providerKey: string;
+  name: string;
+  baseURL: string;
+  envVar: string;
+  models: string[];
+}
+
+export interface OpenCodeConfigCardData extends Record<string, unknown> {
+  label: string;
+  enabled: boolean;
+  color: string;
+  schemaUrl: string;
+  model: string;
+  smallModel: string;
+  defaultAgent: string;
+  theme: string;
+  share: OpenCodeShareMode;
+  autoupdate: OpenCodeAutoupdateMode;
+  instructions: string[];
+  plugins: string[];
+  permissions: PermissionRule[];
+  mcpServers: OpenCodeMcpEntry[];
+  providers: OpenCodeProviderEntry[];
+  compactionAuto: boolean | null;
+  watcherIgnore: string[];
+  extraTopLevel?: Record<string, unknown>;
+}
+
+export type OpenCodeConfigFlowNode = Node<OpenCodeConfigCardData, 'opencodeConfig'>;
+
 export interface DelegationEdgeData extends Record<string, unknown> {
   effect: PermissionEffect;
 }

@@ -1,0 +1,7 @@
+{
+  "id": "fullstack-squad",
+  "name": "Fullstack Squad",
+  "summary": "Zespół projektowy z głównym architektem, coderem oraz wyspecjalizowanymi subagentami do przeglądu i testów.",
+  "teamName": "fullstack",
+  "tags": ["react", "node", "review", "mcp"]
+}

@@ -3,6 +3,7 @@ import type { AvatarStyleFilter } from '../data/avatarLibrary';
 import type {
   AgentZone,
   OpenCodeAgentData,
+  OpenCodeConfigCardData,
   OpenCodeSkillData,
   PermissionEffect,
 } from '../types/schema';
@@ -19,6 +20,7 @@ export interface CanvasActionsContextValue {
   teamName: string;
   activeAvatarStyle: AvatarStyleFilter;
   availableSkills: ProjectSkillOption[];
+  availableAgentRefs: string[];
   edgeRoutes: Record<string, EdgeRouteHint>;
   updateCardData: (
     cardId: string,
@@ -35,6 +37,14 @@ export interface CanvasActionsContextValue {
   duplicateSkill: (skillId: string) => void;
   deleteSkill: (skillId: string) => void;
   addSkillCard: () => void;
+  createConfigCard: () => void;
+  updateConfigCardData: (
+    cardId: string,
+    updater: (prev: OpenCodeConfigCardData) => OpenCodeConfigCardData
+  ) => void;
+  toggleConfigCardEnabled: (cardId: string) => void;
+  duplicateConfigCard: (cardId: string) => void;
+  deleteConfigCard: (cardId: string) => void;
   updateEdgeEffect: (edgeId: string, effect: PermissionEffect) => void;
   deleteEdge: (edgeId: string) => void;
   openPromptModal: (nodeId: string) => void;
