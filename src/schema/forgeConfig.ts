@@ -1,4 +1,7 @@
-import type { AvatarStyleFilter } from '../data/avatarLibrary';
+import {
+  isHiddenEasterEggAvatarId,
+  type AvatarStyleFilter,
+} from '../data/avatarLibrary';
 import {
   normalizeLocalePreference,
 } from '../i18n';
@@ -61,6 +64,7 @@ export interface ForgeConfigFile {
     config?: Record<string, ForgeNodePosition>;
   };
   configCards?: PersistedForgeConfigCard[];
+  agentAvatars?: Record<string, string>;
   annotations: {
     notes: ForgeCanvasNote[];
     groups: ForgeCardGroup[];
@@ -165,6 +169,13 @@ export const FORGE_CONFIG_SCHEMA_OBJ = {
           position: { $ref: '#/$defs/point2d' },
           data: { type: 'object' },
         },
+      },
+    },
+    agentAvatars: {
+      type: 'object',
+      description: 'Optional custom or easter-egg avatar ID overrides keyed by agent reference.',
+      additionalProperties: {
+        type: 'string',
       },
     },
     annotations: {
@@ -292,6 +303,14 @@ export function serializeForgeConfigJson(params: {
     });
   }
 
+  const agentAvatars: Record<string, string> = {};
+  for (const node of params.agentNodes) {
+    if (isHiddenEasterEggAvatarId(node.data.avatarId) && node.data.avatarId) {
+      const key = resolveAgentRef(node.data.agentKey, params.teamName);
+      agentAvatars[key] = node.data.avatarId;
+    }
+  }
+
   const config: ForgeConfigFile = {
     $schema: './forge-config.schema.json',
     version: '1.0.0',
@@ -312,6 +331,7 @@ export function serializeForgeConfigJson(params: {
     ...(persistedConfigCards.length > 0
       ? { configCards: persistedConfigCards }
       : {}),
+    ...(Object.keys(agentAvatars).length > 0 ? { agentAvatars } : {}),
     annotations: {
       notes: [],
       groups: [],
@@ -340,6 +360,7 @@ export interface ParsedForgeConfigData {
   skillsLayout: Record<string, ForgeNodePosition>;
   configLayout: Record<string, ForgeNodePosition>;
   configCards: OpenCodeConfigFlowNode[];
+  agentAvatars: Record<string, string>;
 }
 
 export interface ParsedForgeConfigResult {
@@ -507,6 +528,7 @@ export function parseForgeConfigResilient(
     skillsLayout: {},
     configLayout: {},
     configCards: [],
+    agentAvatars: {},
   };
 
   if (rawText === null || rawText === undefined) {
@@ -549,6 +571,7 @@ export function parseForgeConfigResilient(
     skillsLayout: {},
     configLayout: {},
     configCards: [],
+    agentAvatars: {},
   };
   let appliedCount = 0;
   let ignoredCount = 0;
@@ -673,6 +696,21 @@ export function parseForgeConfigResilient(
     }
   }
 
+  if ('agentAvatars' in parsed) {
+    if (isRecord(parsed.agentAvatars)) {
+      for (const [k, v] of Object.entries(parsed.agentAvatars)) {
+        if (typeof v === 'string' && v.trim()) {
+          data.agentAvatars[k] = v.trim();
+          appliedCount += 1;
+        } else {
+          ignoredCount += 1;
+        }
+      }
+    } else {
+      ignoredCount += 1;
+    }
+  }
+
   if (appliedCount === 0) {
     return {
       status: 'empty_or_unrecognized',
@@ -697,16 +735,23 @@ export function parseForgeConfigResilient(
 export function applyResilientAgentLayout(
   nodes: OpenCodeFlowNode[],
   agentsLayout: Record<string, ForgeNodePosition>,
-  teamName: string
+  teamName: string,
+  agentAvatars?: Record<string, string>
 ): { nodes: OpenCodeFlowNode[]; matchedCount: number } {
   const entries = Object.entries(agentsLayout);
-  if (entries.length === 0) {
+  const avatarEntries = Object.entries(agentAvatars ?? {});
+  if (entries.length === 0 && avatarEntries.length === 0) {
     return { nodes, matchedCount: 0 };
   }
 
   const lowerLookup = new Map<string, ForgeNodePosition>();
   for (const [k, pos] of entries) {
     lowerLookup.set(k.toLowerCase(), pos);
+  }
+
+  const lowerAvatarLookup = new Map<string, string>();
+  for (const [k, avatarId] of avatarEntries) {
+    lowerAvatarLookup.set(k.toLowerCase(), avatarId);
   }
 
   let matchedCount = 0;
@@ -719,11 +764,25 @@ export function applyResilientAgentLayout(
       (rawKey ? lowerLookup.get(rawKey) : undefined) ??
       agentsLayout[node.id];
 
-    if (!pos) return node;
-    matchedCount += 1;
+    const customAvatarId =
+      (agentAvatars ? agentAvatars[fullRef] : undefined) ??
+      lowerAvatarLookup.get(fullRef) ??
+      (rawKey ? lowerAvatarLookup.get(rawKey) : undefined) ??
+      (agentAvatars ? agentAvatars[node.id] : undefined);
+
+    if (!pos && !customAvatarId) return node;
+    if (pos) matchedCount += 1;
     return {
       ...node,
-      position: { x: pos.x, y: pos.y },
+      ...(pos ? { position: { x: pos.x, y: pos.y } } : {}),
+      ...(customAvatarId
+        ? {
+            data: {
+              ...node.data,
+              avatarId: customAvatarId,
+            },
+          }
+        : {}),
     };
   });
 

@@ -490,6 +490,72 @@ export function getNextAvatarId(
   return pool[nextIdx].id;
 }
 
+/**
+ * Prywatne avatary typu easter egg (nie wchodzą do AVATAR_LIBRARY ani do puli wyboru przez użytkownika).
+ */
+const HIDDEN_EASTER_EGG_AVATARS: AvatarDefinition[] = [
+  {
+    id: 'ee_marta_formal_safety',
+    label: 'Marta · Formal Safety (Szefowa)',
+    style: 'office',
+    roleSlug: 'formal-safety',
+    roleGroup: 'agent',
+    category: 'cyberpunk-command',
+    tags: ['easter-egg', 'marta', 'formal-safety'],
+    roleKeywords: [],
+    src: '/assets/aistudio/avatar_marta_formal_safety_bf6571e8.jpg',
+  },
+  {
+    id: 'ee_marta_sap_erp_hero',
+    label: 'Marta · SAP ERP Hero',
+    style: 'office',
+    roleSlug: 'sap-erp-hero',
+    roleGroup: 'subagent',
+    category: 'cyberpunk-netrunner',
+    tags: ['easter-egg', 'marta', 'sap-erp'],
+    roleKeywords: [],
+    src: '/assets/aistudio/avatar_marta_sap-erp_hero_16a639d4.jpg',
+  },
+  {
+    id: 'ee_marta_rat',
+    label: 'Marta · Pogromczyni Szczurów',
+    style: 'office',
+    roleSlug: 'marta-rat',
+    roleGroup: 'subagent',
+    category: 'cyberpunk-recon',
+    tags: ['easter-egg', 'marta', 'rat'],
+    roleKeywords: [],
+    src: '/assets/aistudio/avatar_marta_rat_6090dcb8.jpg',
+  },
+  {
+    id: 'ee_marta_moto',
+    label: 'Marta · Moto Rebel',
+    style: 'cyberpunk',
+    roleSlug: 'marta-moto',
+    roleGroup: 'subagent',
+    category: 'cyberpunk-recon',
+    tags: ['easter-egg', 'marta', 'moto'],
+    roleKeywords: [],
+    src: '/assets/aistudio/avatar_marta_moto_4e9018a9.jpg',
+  },
+  {
+    id: 'ee_rebel_sexy_goldblond',
+    label: 'Rebel · Goldblond Special Ops',
+    style: 'cyberpunk',
+    roleSlug: 'rebel-goldblond',
+    roleGroup: 'subagent',
+    category: 'cyberpunk-netrunner',
+    tags: ['easter-egg', 'marta', 'rebel'],
+    roleKeywords: [],
+    src: '/assets/aistudio/avatar_rebel_sexy_goldblond_dd1bf758.png',
+  },
+];
+
+export function isHiddenEasterEggAvatarId(id: string | undefined): boolean {
+  if (!id) return false;
+  return HIDDEN_EASTER_EGG_AVATARS.some((item) => item.id === id);
+}
+
 export function getAvatarById(
   id: string | undefined,
   fallbackRole: AgentZone = 'agent'
@@ -497,6 +563,8 @@ export function getAvatarById(
   if (isUnknownAvatarId(id)) {
     return UNKNOWN_AVATAR_DEF;
   }
+  const easterEggFound = HIDDEN_EASTER_EGG_AVATARS.find((item) => item.id === id);
+  if (easterEggFound) return easterEggFound;
   const found = AVATAR_LIBRARY.find((item) => item.id === id);
   if (found) return found;
   const pool = getAvatarsForRole(fallbackRole, 'all');

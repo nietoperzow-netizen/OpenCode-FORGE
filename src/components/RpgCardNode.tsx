@@ -20,6 +20,7 @@ import { useCanvasActions } from '../context/CanvasActionsContext';
 import {
   getAvatarById,
   getNextAvatarId,
+  isHiddenEasterEggAvatarId,
   isUnknownAvatarId,
   matchContextualAvatarId,
 } from '../data/avatarLibrary';
@@ -443,7 +444,11 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
                 alt={avatar.label}
                 referrerPolicy="no-referrer"
                 onError={() => setAvatarFailed(true)}
-                className="h-full w-full object-cover grayscale contrast-125"
+                className={
+                  isHiddenEasterEggAvatarId(avatar.id)
+                    ? 'h-full w-full object-cover'
+                    : 'h-full w-full object-cover grayscale contrast-125'
+                }
                 style={{ imageRendering: 'pixelated' }}
               />
             ) : (

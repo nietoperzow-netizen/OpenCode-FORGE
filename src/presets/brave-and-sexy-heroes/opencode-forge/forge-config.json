@@ -1,0 +1,72 @@
+{
+  "$schema": "./forge-config.schema.json",
+  "version": "1.0.0",
+  "editor": {
+    "theme": "phosphor",
+    "avatarStyle": "all",
+    "workspaceMode": "agents",
+    "snapEnabled": true,
+    "snapGap": 24,
+    "teamName": "heroes",
+    "locale": "pl"
+  },
+  "layout": {
+    "agents": {
+      "heroes/formal-safety": { "x": 40, "y": -590 },
+      "heroes/sap-erp-hero": { "x": -620, "y": 110 },
+      "heroes/marta-rat": { "x": -180, "y": 110 },
+      "heroes/marta-moto": { "x": 260, "y": 110 },
+      "heroes/rebel-goldblond": { "x": 700, "y": 110 }
+    },
+    "skills": {
+      "protokol-formal-safety": { "x": -410, "y": -240 },
+      "sap-erp-kawa-turbo": { "x": 30, "y": -240 },
+      "tropienie-szczurow": { "x": -410, "y": 90 },
+      "moto-rebel-akcja": { "x": 30, "y": 90 }
+    },
+    "config": {
+      "cfg_brave_sexy_heroes_base": { "x": -240, "y": -220 }
+    }
+  },
+  "agentAvatars": {
+    "heroes/formal-safety": "ee_marta_formal_safety",
+    "heroes/sap-erp-hero": "ee_marta_sap_erp_hero",
+    "heroes/marta-rat": "ee_marta_rat",
+    "heroes/marta-moto": "ee_marta_moto",
+    "heroes/rebel-goldblond": "ee_rebel_sexy_goldblond"
+  },
+  "configCards": [
+    {
+      "id": "cfg_brave_sexy_heroes_base",
+      "position": { "x": -240, "y": -220 },
+      "data": {
+        "label": "Brave & Sexy Heroes · Profil Dowodzenia",
+        "enabled": true,
+        "color": "#FF2A85",
+        "schemaUrl": "https://opencode.ai/config.json",
+        "model": "anthropic/claude-sonnet-5-5#high",
+        "smallModel": "anthropic/claude-haiku-4-5",
+        "defaultAgent": "heroes/formal-safety",
+        "theme": "opencode",
+        "share": "manual",
+        "autoupdate": "notify",
+        "instructions": ["AGENTS.md"],
+        "plugins": [],
+        "permissions": [
+          { "id": "bsh_p1", "action": "read", "resource": "*", "effect": "allow" },
+          { "id": "bsh_p2", "action": "edit", "resource": "*", "effect": "ask" },
+          { "id": "bsh_p3", "action": "bash", "resource": "*", "effect": "ask" },
+          { "id": "bsh_p4", "action": "webfetch", "resource": "*", "effect": "allow" }
+        ],
+        "mcpServers": [],
+        "providers": [],
+        "compactionAuto": true,
+        "watcherIgnore": ["node_modules/**", "dist/**"]
+      }
+    }
+  ],
+  "annotations": {
+    "notes": [],
+    "groups": []
+  }
+}

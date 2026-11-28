@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RotateCcw, User, X } from 'lucide-react';
 import { useCanvasActions } from '../context/CanvasActionsContext';
-import { getAvatarById } from '../data/avatarLibrary';
+import { getAvatarById, isHiddenEasterEggAvatarId } from '../data/avatarLibrary';
 import { resolveAgentRef } from '../schema/opencodeAdapter';
 import type { AgentZone, OpenCodeFlowNode } from '../types/schema';
 
@@ -118,11 +118,11 @@ export function PromptEditorModal({ node, onClose }: PromptEditorModalProps) {
 
         {/* Ekran terminala ze wspólnym tłem --surface-inset */}
         <div className="flex flex-1 flex-col overflow-y-auto bg-[var(--surface-inset)] p-6 text-xs">
-          {/* Przypięty nagłówek kartoteki: Avatar 150x150 po lewej + informacje po prawej */}
+          {/* Przypięty nagłówek kartoteki: Avatar 300x300 po lewej + informacje po prawej */}
           <div className="flex items-start gap-6 pb-6">
-            {/* Avatar 150x150 px */}
+            {/* Avatar 300x300 px */}
             <div
-              className="h-[150px] w-[150px] shrink-0 overflow-hidden rounded-[2px] border bg-black"
+              className="h-[300px] w-[300px] shrink-0 overflow-hidden rounded-[2px] border bg-black"
               style={{ borderColor: accentColor }}
             >
               {!avatarFailed ? (
@@ -131,7 +131,11 @@ export function PromptEditorModal({ node, onClose }: PromptEditorModalProps) {
                   alt={avatar.label}
                   referrerPolicy="no-referrer"
                   onError={() => setAvatarFailed(true)}
-                  className="h-full w-full object-cover grayscale contrast-125"
+                  className={
+                    isHiddenEasterEggAvatarId(avatar.id)
+                      ? 'h-full w-full object-cover'
+                      : 'h-full w-full object-cover grayscale contrast-125'
+                  }
                   style={{ imageRendering: 'pixelated' }}
                 />
               ) : (

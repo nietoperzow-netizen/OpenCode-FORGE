@@ -1114,7 +1114,8 @@ function StudioWorkspace() {
       const layoutApplied = applyResilientAgentLayout(
         importedNodes,
         data.agentsLayout,
-        effectiveTeamName
+        effectiveTeamName,
+        data.agentAvatars
       );
 
       const suffixMap: Record<ForgeConfigLoadStatus, string> = {
@@ -1380,10 +1381,20 @@ function StudioWorkspace() {
         }
       }
 
-      const nextSkills =
+      let nextSkills =
         preset.skillFiles.length > 0
           ? parseSkillMarkdownFiles(preset.skillFiles)
           : [];
+
+      if (parsedForge && Object.keys(parsedForge.data.skillsLayout).length > 0) {
+        nextSkills = nextSkills.map((skill) => {
+          const slug = sanitizeSlug(skill.data.skillKey, skill.id);
+          const pos =
+            parsedForge.data.skillsLayout[slug] ??
+            parsedForge.data.skillsLayout[skill.id];
+          return pos ? { ...skill, position: { x: pos.x, y: pos.y } } : skill;
+        });
+      }
 
       const rawBaseObj = preset.opencodeJsonRaw
         ? parseOpenCodeConfigObjectSafe(preset.opencodeJsonRaw)
@@ -1407,7 +1418,8 @@ function StudioWorkspace() {
         const layoutRes = applyResilientAgentLayout(
           nextNodes,
           parsedForge.data.agentsLayout,
-          nextTeam
+          nextTeam,
+          parsedForge.data.agentAvatars
         );
         nextNodes = layoutRes.nodes;
       }
