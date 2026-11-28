@@ -1,4 +1,9 @@
 import {
+  FORGE_CONFIG_DIR,
+  FORGE_CONFIG_SCHEMA_STRING,
+  FORGE_README_STRING,
+} from '../schema/forgeConfig';
+import {
   OPENCODE_EMPTY_DIRS,
   OPENCODE_PACKAGE_JSON_STRING,
 } from '../schema/opencodeAdapter';
@@ -48,6 +53,7 @@ function isAgentMarkdownPath(relativePath: string, rootName: string): boolean {
     !norm.includes('tools/') &&
     !norm.includes('plugins/') &&
     !norm.includes('modes/') &&
+    !norm.includes('opencode-forge/') &&
     !norm.endsWith('readme.md') &&
     !norm.endsWith('skill.md')
   ) {
@@ -283,14 +289,38 @@ export function findOpenCodeConfigJsonNode(
   return null;
 }
 
+export function findForgeConfigJsonNode(
+  nodes: WorkspaceFileNode[]
+): WorkspaceFileNode | null {
+  let fallback: WorkspaceFileNode | null = null;
+  const visit = (list: WorkspaceFileNode[]): WorkspaceFileNode | null => {
+    for (const node of list) {
+      if (node.kind === 'file' && node.name.toLowerCase() === 'forge-config.json') {
+        const normPath = node.path.replace(/\\/g, '/').toLowerCase();
+        if (normPath.includes(`${FORGE_CONFIG_DIR}/`)) {
+          return node;
+        }
+        if (!fallback) fallback = node;
+      } else if (node.kind === 'directory' && node.children) {
+        const nested = visit(node.children);
+        if (nested) return nested;
+      }
+    }
+    return null;
+  };
+  return visit(nodes) ?? fallback;
+}
+
 /**
  * Zapisuje kompletną strukturę środowiska `.opencode/` do wybranego folderu na dysku
- * (tworząc opencode.json, package.json, agents/[team]/<name>.md oraz puste katalogi).
+ * (tworząc opencode.json, package.json, agents/[team]/<name>.md, skills/<name>/SKILL.md,
+ * opencode-forge/* oraz puste katalogi).
  */
 export async function writeTeamFilesToPickedDirectory(
   markdownFiles: GeneratedMarkdownFile[],
   openCodeJsonString: string,
-  skillFiles: GeneratedSkillFile[] = []
+  skillFiles: GeneratedSkillFile[] = [],
+  forgeConfigString?: string
 ): Promise<string> {
   if (!supportsDirectoryPicker()) {
     throw new Error('Przeglądarka nie obsługuje bezpośredniego zapisu do folderu.');
@@ -346,6 +376,25 @@ export async function writeTeamFilesToPickedDirectory(
     await writable.write(skillFile.content);
     await writable.close();
   }
+
+  const forgeRoot = await envRoot.getDirectoryHandle(FORGE_CONFIG_DIR, { create: true });
+  if (forgeConfigString) {
+    const cfgHandle = await forgeRoot.getFileHandle('forge-config.json', { create: true });
+    const cfgWritable = await cfgHandle.createWritable();
+    await cfgWritable.write(forgeConfigString);
+    await cfgWritable.close();
+  }
+  const schemaHandle = await forgeRoot.getFileHandle('forge-config.schema.json', {
+    create: true,
+  });
+  const schemaWritable = await schemaHandle.createWritable();
+  await schemaWritable.write(FORGE_CONFIG_SCHEMA_STRING);
+  await schemaWritable.close();
+
+  const readmeHandle = await forgeRoot.getFileHandle('forge-readme.md', { create: true });
+  const readmeWritable = await readmeHandle.createWritable();
+  await readmeWritable.write(FORGE_README_STRING);
+  await readmeWritable.close();
 
   for (const emptyDir of OPENCODE_EMPTY_DIRS) {
     if (emptyDir === 'skills') continue;

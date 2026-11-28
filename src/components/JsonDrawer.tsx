@@ -6,14 +6,21 @@ import {
   Crosshair,
   Download,
   FileCode2,
+  FileJson,
+  FileText,
   FolderOutput,
   FolderTree,
+  Lock,
   Maximize2,
   PackageOpen,
   Sparkles,
-  Upload,
+  Wrench,
   X,
 } from 'lucide-react';
+import {
+  FORGE_CONFIG_SCHEMA_STRING,
+  FORGE_README_STRING,
+} from '../schema/forgeConfig';
 import { OPENCODE_PACKAGE_JSON_STRING } from '../schema/opencodeAdapter';
 import type {
   GeneratedMarkdownFile,
@@ -29,12 +36,14 @@ interface JsonDrawerProps {
   workspaceMode: WorkspaceMode;
   baseJsonString: string;
   fullJsonString: string;
+  forgeConfigString: string;
   markdownFiles: GeneratedMarkdownFile[];
   skillFiles: GeneratedSkillFile[];
   agentCount: number;
   subagentCount: number;
   connectionCount: number;
   selectedFile: SelectedEnvironmentFile;
+  selectedFileSeq: number;
   onSelectFile: (file: SelectedEnvironmentFile) => void;
   onFocusNode: (nodeId: string) => void;
   isTreePanelOpen: boolean;
@@ -42,7 +51,6 @@ interface JsonDrawerProps {
   onExportJsonFile: () => void;
   onExportZip: () => void;
   onSaveToDiskFolder: () => void;
-  onImportFile: () => void;
   onLoadPastedJson: (rawJson: string) => { ok: true } | { ok: false; error: string };
   selectedNodeId: string | null;
   selectedNodePrompt: string | null;
@@ -51,6 +59,7 @@ interface JsonDrawerProps {
   selectedSkillId: string | null;
   selectedSkillContent: string | null;
   onChangeSkillContent: (skillId: string, nextContent: string) => void;
+  onOpenSkillModal: (skillId: string) => void;
 }
 
 export function JsonDrawer({
@@ -59,12 +68,14 @@ export function JsonDrawer({
   workspaceMode,
   baseJsonString,
   fullJsonString,
+  forgeConfigString,
   markdownFiles,
   skillFiles,
   agentCount,
   subagentCount,
   connectionCount,
   selectedFile,
+  selectedFileSeq,
   onSelectFile,
   onFocusNode,
   isTreePanelOpen,
@@ -72,7 +83,6 @@ export function JsonDrawer({
   onExportJsonFile,
   onExportZip,
   onSaveToDiskFolder,
-  onImportFile,
   onLoadPastedJson,
   selectedNodeId,
   selectedNodePrompt,
@@ -81,6 +91,7 @@ export function JsonDrawer({
   selectedSkillId,
   selectedSkillContent,
   onChangeSkillContent,
+  onOpenSkillModal,
 }: JsonDrawerProps) {
   const [activeTab, setActiveTab] = useState<'markdown' | 'json'>('markdown');
   const [mdViewMode, setMdViewMode] = useState<'preview' | 'edit_prompt'>('preview');
@@ -90,25 +101,40 @@ export function JsonDrawer({
   const [confirmJsonExport, setConfirmJsonExport] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  // Po kliknięciu pliku w drzewie środowiska / na liście zawsze przełączamy podgląd na właściwą zakładkę pliku
+  useEffect(() => {
+    if (selectedFileSeq === 0) return;
+    setActiveTab('markdown');
+    setMdViewMode('preview');
+  }, [selectedFileSeq]);
+
+  // Bezpieczny powrót do podglądu przy przełączeniu przestrzeni na config lub wybraniu pliku tylko do odczytu
+  useEffect(() => {
+    if (
+      workspaceMode === 'config' ||
+      selectedFile.kind === 'opencode_json' ||
+      selectedFile.kind === 'package_json' ||
+      selectedFile.kind === 'forge_config' ||
+      selectedFile.kind === 'forge_schema' ||
+      selectedFile.kind === 'forge_readme'
+    ) {
+      setMdViewMode('preview');
+    }
+  }, [workspaceMode, selectedFile.kind]);
+
   useEffect(() => {
     if (
       selectedFile.kind === 'agent_md' &&
+      markdownFiles.length > 0 &&
       !markdownFiles.some((f) => f.nodeId === selectedFile.nodeId)
     ) {
-      if (markdownFiles.length > 0) {
-        onSelectFile({ kind: 'agent_md', nodeId: markdownFiles[0].nodeId });
-      } else {
-        onSelectFile({ kind: 'opencode_json' });
-      }
+      onSelectFile({ kind: 'agent_md', nodeId: markdownFiles[0].nodeId });
     } else if (
       selectedFile.kind === 'skill_md' &&
+      skillFiles.length > 0 &&
       !skillFiles.some((f) => f.nodeId === selectedFile.skillId)
     ) {
-      if (skillFiles.length > 0) {
-        onSelectFile({ kind: 'skill_md', skillId: skillFiles[0].nodeId });
-      } else {
-        onSelectFile({ kind: 'opencode_json' });
-      }
+      onSelectFile({ kind: 'skill_md', skillId: skillFiles[0].nodeId });
     }
   }, [markdownFiles, skillFiles, selectedFile, onSelectFile]);
 
@@ -124,41 +150,80 @@ export function JsonDrawer({
 
   if (!isOpen) return null;
 
+  const isAgentsWorkspace = workspaceMode === 'agents';
   const isSkillsWorkspace = workspaceMode === 'skills';
+  const isConfigWorkspace = workspaceMode === 'config';
 
   const activeMdFile =
     selectedFile.kind === 'agent_md'
-      ? markdownFiles.find((f) => f.nodeId === selectedFile.nodeId) ??
-        markdownFiles[0] ??
-        null
+      ? markdownFiles.find((f) => f.nodeId === selectedFile.nodeId) ?? null
       : null;
 
   const activeSkillFile =
     selectedFile.kind === 'skill_md'
-      ? skillFiles.find((f) => f.nodeId === selectedFile.skillId) ??
-        skillFiles[0] ??
-        null
-      : isSkillsWorkspace
-        ? skillFiles[0] ?? null
-        : null;
+      ? skillFiles.find((f) => f.nodeId === selectedFile.skillId) ?? null
+      : null;
+
+  const isForgeFolderSelected =
+    selectedFile.kind === 'forge_config' ||
+    selectedFile.kind === 'forge_schema' ||
+    selectedFile.kind === 'forge_readme';
+
+  const isPackageFileSelected = selectedFile.kind === 'package_json';
+
+  const isReadOnlyLockedFile = isPackageFileSelected || isForgeFolderSelected;
+
+  const workspaceAccent = isConfigWorkspace
+    ? 'var(--accent-config)'
+    : isSkillsWorkspace
+      ? 'var(--accent-skill)'
+      : 'var(--accent-agent)';
+
+  const workspaceAccentSoft = isConfigWorkspace
+    ? 'var(--accent-config-soft)'
+    : isSkillsWorkspace
+      ? 'var(--accent-skill-soft)'
+      : 'var(--accent-agent-soft)';
 
   const previewTitle =
     selectedFile.kind === 'opencode_json'
       ? '.opencode/opencode.json (baza)'
       : selectedFile.kind === 'package_json'
         ? '.opencode/package.json'
-        : selectedFile.kind === 'skill_md' || (isSkillsWorkspace && activeSkillFile)
-          ? activeSkillFile?.archivePath ?? '.opencode/skills/'
-          : activeMdFile?.archivePath ?? '.opencode/agents/';
+        : selectedFile.kind === 'forge_config'
+          ? '.opencode/opencode-forge/forge-config.json'
+          : selectedFile.kind === 'forge_schema'
+            ? '.opencode/opencode-forge/forge-config.schema.json'
+            : selectedFile.kind === 'forge_readme'
+              ? '.opencode/opencode-forge/forge-readme.md'
+              : selectedFile.kind === 'skill_md'
+                ? activeSkillFile?.archivePath ?? '.opencode/skills/'
+                : selectedFile.kind === 'agent_md'
+                  ? activeMdFile?.archivePath ?? '.opencode/agents/'
+                  : isConfigWorkspace
+                    ? '.opencode/opencode.json (baza)'
+                    : isSkillsWorkspace
+                      ? '.opencode/skills/'
+                      : '.opencode/agents/';
 
   const previewContent =
     selectedFile.kind === 'opencode_json'
       ? baseJsonString
       : selectedFile.kind === 'package_json'
         ? OPENCODE_PACKAGE_JSON_STRING
-        : selectedFile.kind === 'skill_md' || (isSkillsWorkspace && activeSkillFile)
-          ? activeSkillFile?.content ?? ''
-          : activeMdFile?.content ?? '';
+        : selectedFile.kind === 'forge_config'
+          ? forgeConfigString
+          : selectedFile.kind === 'forge_schema'
+            ? FORGE_CONFIG_SCHEMA_STRING
+            : selectedFile.kind === 'forge_readme'
+              ? FORGE_README_STRING
+              : selectedFile.kind === 'skill_md'
+                ? activeSkillFile?.content ?? ''
+                : selectedFile.kind === 'agent_md'
+                  ? activeMdFile?.content ?? ''
+                  : isConfigWorkspace
+                    ? baseJsonString
+                    : '';
 
   const activeJsonPreview =
     jsonMode === 'with_agents' ? fullJsonString : baseJsonString;
@@ -208,9 +273,19 @@ export function JsonDrawer({
     }
   };
 
-  const isViewingSkillPreview =
-    (selectedFile.kind === 'skill_md' || (isSkillsWorkspace && selectedFile.kind === 'agent_md')) &&
-    activeSkillFile !== null;
+  const canEditSkillMd =
+    isSkillsWorkspace &&
+    selectedFile.kind === 'skill_md' &&
+    activeSkillFile !== null &&
+    selectedSkillId === activeSkillFile.nodeId &&
+    selectedSkillContent !== null;
+
+  const canEditAgentMd =
+    isAgentsWorkspace &&
+    selectedFile.kind === 'agent_md' &&
+    activeMdFile !== null &&
+    selectedNodeId === activeMdFile.nodeId &&
+    selectedNodePrompt !== null;
 
   return (
     <aside
@@ -218,15 +293,27 @@ export function JsonDrawer({
       className="fixed right-0 top-14 bottom-0 z-25 flex w-full max-w-[480px] flex-col border-l border-[var(--border-subtle)] bg-[var(--surface-primary)] shadow-2xl"
     >
       {/* Nagłówek */}
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3">
-        <div className="min-w-0">
+      <div className="space-y-2 border-b border-[var(--border-subtle)] px-5 py-3">
+        <div className="flex items-center justify-between gap-2">
           <h2
-            className="text-base font-bold uppercase tracking-wider text-[var(--text-primary)] truncate"
+            className="text-base font-bold uppercase tracking-wider text-[var(--text-primary)]"
             style={{ fontFamily: 'var(--font-display)' }}
           >
             Środowisko .opencode
           </h2>
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Zamknij panel wyników"
+            className="shrink-0 rounded-[2px] p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
             <span>{agentCount} Agenci</span>
             <span aria-hidden="true">·</span>
             <span>{subagentCount} Subagenci</span>
@@ -235,29 +322,27 @@ export function JsonDrawer({
             <span aria-hidden="true">·</span>
             <span>{connectionCount} Relacje</span>
           </div>
-        </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onToggleTreePanel}
-            className={`inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1.5 font-mono text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-[2px] border px-2.5 py-1.5 font-mono text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap hover:text-[var(--text-primary)]"
+            style={
               isTreePanelOpen
-                ? 'border-[var(--accent-primary)] bg-[var(--accent-agent-soft)] text-[var(--text-primary)]'
-                : 'border-[var(--border-strong)] bg-[var(--surface-inset)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]'
-            }`}
+                ? {
+                    borderColor: workspaceAccent,
+                    backgroundColor: workspaceAccentSoft,
+                    color: 'var(--text-primary)',
+                  }
+                : {
+                    borderColor: 'var(--border-strong)',
+                    backgroundColor: 'var(--surface-inset)',
+                    color: 'var(--text-secondary)',
+                  }
+            }
           >
-            <FolderTree className="h-3.5 w-3.5" />
+            <FolderTree className="h-3.5 w-3.5" style={{ color: isTreePanelOpen ? workspaceAccent : undefined }} />
             <span>Zobacz drzewo środowiska</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Zamknij panel wyników"
-            className="rounded-[2px] p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-          >
-            <X className="h-4 w-4" />
           </button>
         </div>
       </div>
@@ -270,22 +355,40 @@ export function JsonDrawer({
             onClick={() => setActiveTab('markdown')}
             className={`rounded-[1px] px-3 py-1 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
               activeTab === 'markdown'
-                ? 'bg-[var(--surface-elevated)] text-[var(--accent-primary)]'
+                ? 'bg-[var(--surface-elevated)]'
                 : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
+            style={
+              activeTab === 'markdown'
+                ? {
+                    color: isReadOnlyLockedFile ? 'var(--text-primary)' : workspaceAccent,
+                  }
+                : undefined
+            }
           >
-            {isSkillsWorkspace
-              ? `Skille .md (${skillFiles.length})`
-              : `Agenci .md (${markdownFiles.length})`}
+            {isForgeFolderSelected
+              ? 'opencode-forge/ (3)'
+              : isPackageFileSelected
+                ? 'package.json'
+                : isSkillsWorkspace
+                  ? `Skille .md (${skillFiles.length})`
+                  : isConfigWorkspace
+                    ? 'Pliki konfiguracji'
+                    : `Agenci .md (${markdownFiles.length})`}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('json')}
             className={`rounded-[1px] px-3 py-1 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
               activeTab === 'json'
-                ? 'bg-[var(--surface-elevated)] text-[var(--accent-primary)]'
+                ? 'bg-[var(--surface-elevated)]'
                 : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
+            style={
+              activeTab === 'json'
+                ? { color: 'var(--accent-config)' }
+                : undefined
+            }
           >
             opencode.json
           </button>
@@ -298,6 +401,14 @@ export function JsonDrawer({
               activeTab === 'markdown' ? previewContent : activeJsonPreview
             )
           }
+          title={
+            activeTab === 'markdown'
+              ? `Skopiuj do schowka pełną treść aktualnie podglądanego pliku (${previewTitle}), aby wkleić ją bezpośrednio w swoim projekcie lub edytorze.`
+              : jsonMode === 'with_agents'
+                ? 'Skopiuj do schowka zawartość pliku opencode.json z definicjami agentów, aby szybko wkleić go do projektu.'
+                : 'Skopiuj do schowka zawartość bazowego pliku opencode.json.'
+          }
+          aria-label="Skopiuj zawartość aktualnie podglądanego pliku do schowka"
           className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer whitespace-nowrap"
         >
           {copied ? (
@@ -317,9 +428,108 @@ export function JsonDrawer({
       {/* Zawartość zakładki */}
       {activeTab === 'markdown' ? (
         <div className="flex flex-1 flex-col gap-3 overflow-hidden p-4">
-          {/* Lista agentów albo lista skilli w zależności od aktywnego płótna */}
+          {/* Lista plików w zależności od wybranego folderu zablokowanego lub aktywnego płótna */}
           <div className="max-h-48 overflow-y-auto rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1.5">
-            {isSkillsWorkspace ? (
+            {isForgeFolderSelected ? (
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => onSelectFile({ kind: 'forge_config' })}
+                  className={`flex w-full items-center justify-between gap-2 rounded-[2px] border px-2.5 py-1.5 text-left font-mono text-xs transition-colors cursor-pointer ${
+                    selectedFile.kind === 'forge_config'
+                      ? 'border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold'
+                      : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <Lock className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                    <Wrench className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                    <span className="truncate">opencode-forge/forge-config.json</span>
+                  </span>
+                  <span className="text-[10px] text-[var(--text-muted)] shrink-0">edytor</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onSelectFile({ kind: 'forge_schema' })}
+                  className={`flex w-full items-center justify-between gap-2 rounded-[2px] border px-2.5 py-1.5 text-left font-mono text-xs transition-colors cursor-pointer ${
+                    selectedFile.kind === 'forge_schema'
+                      ? 'border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold'
+                      : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <Lock className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                    <FileJson className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                    <span className="truncate">opencode-forge/forge-config.schema.json</span>
+                  </span>
+                  <span className="text-[10px] text-[var(--text-muted)] shrink-0">schema</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onSelectFile({ kind: 'forge_readme' })}
+                  className={`flex w-full items-center justify-between gap-2 rounded-[2px] border px-2.5 py-1.5 text-left font-mono text-xs transition-colors cursor-pointer ${
+                    selectedFile.kind === 'forge_readme'
+                      ? 'border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--text-primary)] font-semibold'
+                      : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <Lock className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                    <span className="truncate">opencode-forge/forge-readme.md</span>
+                  </span>
+                  <span className="text-[10px] text-[var(--text-muted)] shrink-0">opis</span>
+                </button>
+              </div>
+            ) : isPackageFileSelected ? (
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => onSelectFile({ kind: 'package_json' })}
+                  className="flex w-full items-center justify-between gap-2 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-left font-mono text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <Lock className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                    <FileJson className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                    <span className="truncate">package.json</span>
+                  </span>
+                  <span className="text-[10px] font-normal text-[var(--text-muted)] shrink-0">
+                    npm · tylko do odczytu
+                  </span>
+                </button>
+              </div>
+            ) : isConfigWorkspace ? (
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => onSelectFile({ kind: 'opencode_json' })}
+                  className={`flex w-full items-center justify-between gap-2 rounded-[2px] border px-2.5 py-1.5 text-left font-mono text-xs transition-colors cursor-pointer ${
+                    selectedFile.kind === 'opencode_json'
+                      ? 'text-[var(--text-primary)] font-semibold'
+                      : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]'
+                  }`}
+                  style={
+                    selectedFile.kind === 'opencode_json'
+                      ? {
+                          borderColor: 'var(--accent-config)',
+                          backgroundColor: 'var(--accent-config-soft)',
+                        }
+                      : undefined
+                  }
+                >
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <FileJson
+                      className="h-3.5 w-3.5 shrink-0"
+                      style={{ color: 'var(--accent-config)' }}
+                    />
+                    <span className="truncate">opencode.json</span>
+                  </span>
+                  <span className="text-[10px] text-[var(--text-muted)] shrink-0">baza</span>
+                </button>
+              </div>
+            ) : isSkillsWorkspace ? (
               skillFiles.length === 0 ? (
                 <div className="px-3 py-4 text-center font-mono text-xs text-[var(--text-muted)]">
                   Brak kart skilli na płótnie.
@@ -328,12 +538,8 @@ export function JsonDrawer({
                 <div className="space-y-1">
                   {skillFiles.map((skill) => {
                     const isActive =
-                      (selectedFile.kind === 'skill_md' &&
-                        selectedFile.skillId === skill.nodeId) ||
-                      (selectedFile.kind !== 'opencode_json' &&
-                        selectedFile.kind !== 'package_json' &&
-                        selectedFile.kind !== 'skill_md' &&
-                        activeSkillFile?.nodeId === skill.nodeId);
+                      selectedFile.kind === 'skill_md' &&
+                      selectedFile.skillId === skill.nodeId;
                     const customHex = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(
                       skill.color
                     )
@@ -346,9 +552,17 @@ export function JsonDrawer({
                           customHex ? 'pl-0' : 'pl-2.5'
                         } ${
                           isActive
-                            ? 'border-[var(--border-strong)] bg-[var(--surface-elevated)]'
+                            ? 'bg-[var(--surface-elevated)]'
                             : 'border-transparent hover:bg-[var(--surface-hover)]'
                         }`}
+                        style={
+                          isActive
+                            ? {
+                                borderColor: customHex ?? 'var(--accent-skill)',
+                                backgroundColor: 'var(--accent-skill-soft)',
+                              }
+                            : undefined
+                        }
                       >
                         <div className="flex min-w-0 flex-1 items-stretch gap-2">
                           {customHex && (
@@ -363,7 +577,10 @@ export function JsonDrawer({
                             onClick={() => handleSelectSkillFromList(skill.nodeId)}
                             className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left cursor-pointer"
                           >
-                            <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                            <Sparkles
+                              className="h-3.5 w-3.5 shrink-0"
+                              style={{ color: customHex ?? 'var(--accent-skill)' }}
+                            />
                             <span className="truncate font-mono text-xs font-medium text-[var(--text-primary)]">
                               {skill.relativePath}
                             </span>
@@ -382,7 +599,7 @@ export function JsonDrawer({
                             }}
                             title={`Wycentruj widok płótna na skillu ${skill.skillKey}`}
                             aria-label={`Wycentruj widok na skillu ${skill.skillKey}`}
-                            className="rounded-[2px] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-inset)] hover:text-[var(--accent-primary)] cursor-pointer"
+                            className="rounded-[2px] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-inset)] hover:text-[var(--accent-skill)] cursor-pointer"
                           >
                             <Crosshair className="h-3.5 w-3.5" />
                           </button>
@@ -426,11 +643,15 @@ export function JsonDrawer({
                       key={file.nodeId}
                       className={`flex items-stretch justify-between gap-2 overflow-hidden rounded-[2px] border pr-2.5 transition-colors ${
                         customHex ? 'pl-0' : 'pl-2.5'
-                      } ${
+                      } ${isActive ? '' : 'border-transparent hover:bg-[var(--surface-hover)]'}`}
+                      style={
                         isActive
-                          ? 'border-[var(--border-strong)] bg-[var(--surface-elevated)]'
-                          : 'border-transparent hover:bg-[var(--surface-hover)]'
-                      }`}
+                          ? {
+                              borderColor: customHex ?? accentColor,
+                              backgroundColor: 'var(--accent-agent-soft)',
+                            }
+                          : undefined
+                      }
                     >
                       <div className="flex min-w-0 flex-1 items-stretch gap-2">
                         {customHex && (
@@ -495,36 +716,69 @@ export function JsonDrawer({
           {/* Podgląd definicji wybranego pliku (.md agenta albo SKILL.md) */}
           <div className="flex flex-1 flex-col overflow-hidden rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)]">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 py-1.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
-              <span className="truncate">{previewTitle}</span>
-              {isViewingSkillPreview && selectedSkillId && selectedSkillContent !== null ? (
-                <div className="inline-flex items-center rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-0.5 text-[10px] shrink-0">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="truncate">{previewTitle}</span>
+                {isReadOnlyLockedFile && (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] px-1.5 py-0.5 text-[10px] font-normal text-[var(--text-muted)]">
+                    <Lock className="h-2.5 w-2.5" />
+                    <span>tylko do odczytu</span>
+                  </span>
+                )}
+              </div>
+
+              {canEditSkillMd && selectedSkillId ? (
+                <div className="flex items-center gap-1 shrink-0">
+                  <div className="inline-flex items-center rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-0.5 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => setMdViewMode('preview')}
+                      className={`rounded-[1px] px-1.5 py-0.5 transition-colors cursor-pointer ${
+                        mdViewMode === 'preview'
+                          ? 'font-semibold'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                      style={
+                        mdViewMode === 'preview'
+                          ? {
+                              backgroundColor: 'var(--accent-skill-soft)',
+                              color: 'var(--accent-skill)',
+                            }
+                          : undefined
+                      }
+                    >
+                      Podgląd SKILL.md
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMdViewMode('edit_prompt')}
+                      className={`rounded-[1px] px-1.5 py-0.5 transition-colors cursor-pointer ${
+                        mdViewMode === 'edit_prompt'
+                          ? 'font-semibold'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                      style={
+                        mdViewMode === 'edit_prompt'
+                          ? {
+                              backgroundColor: 'var(--accent-skill-soft)',
+                              color: 'var(--accent-skill)',
+                            }
+                          : undefined
+                      }
+                    >
+                      Edytuj treść
+                    </button>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setMdViewMode('preview')}
-                    className={`rounded-[1px] px-1.5 py-0.5 transition-colors cursor-pointer ${
-                      mdViewMode === 'preview'
-                        ? 'bg-[var(--accent-agent-soft)] text-[var(--accent-primary)] font-semibold'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                    }`}
+                    onClick={() => onOpenSkillModal(selectedSkillId)}
+                    title="Otwórz edytor skilla w dużym oknie modalnym"
+                    aria-label="Otwórz edytor skilla w dużym oknie modalnym"
+                    className="rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-1 text-[var(--text-muted)] transition-colors hover:border-[var(--accent-skill)] hover:text-[var(--accent-skill)] cursor-pointer"
                   >
-                    Podgląd SKILL.md
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMdViewMode('edit_prompt')}
-                    className={`rounded-[1px] px-1.5 py-0.5 transition-colors cursor-pointer ${
-                      mdViewMode === 'edit_prompt'
-                        ? 'bg-[var(--accent-agent-soft)] text-[var(--accent-primary)] font-semibold'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    Edytuj treść
+                    <Maximize2 className="h-3 w-3" />
                   </button>
                 </div>
-              ) : selectedFile.kind === 'agent_md' &&
-                activeMdFile &&
-                selectedNodeId &&
-                selectedNodePrompt !== null ? (
+              ) : canEditAgentMd && selectedNodeId ? (
                 <div className="flex items-center gap-1 shrink-0">
                   <div className="inline-flex items-center rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-0.5 text-[10px]">
                     <button
@@ -560,27 +814,10 @@ export function JsonDrawer({
                     <Maximize2 className="h-3 w-3" />
                   </button>
                 </div>
-              ) : (
-                (selectedFile.kind === 'opencode_json' || selectedFile.kind === 'package_json') &&
-                (isSkillsWorkspace ? skillFiles.length > 0 : markdownFiles.length > 0) && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      isSkillsWorkspace && skillFiles[0]
-                        ? onSelectFile({ kind: 'skill_md', skillId: skillFiles[0].nodeId })
-                        : markdownFiles[0]
-                          ? onSelectFile({ kind: 'agent_md', nodeId: markdownFiles[0].nodeId })
-                          : undefined
-                    }
-                    className="text-[10px] text-[var(--accent-primary)] hover:underline cursor-pointer shrink-0"
-                  >
-                    Wróć do .md
-                  </button>
-                )
-              )}
+              ) : null}
             </div>
 
-            {isViewingSkillPreview &&
+            {canEditSkillMd &&
             mdViewMode === 'edit_prompt' &&
             selectedSkillId &&
             selectedSkillContent !== null ? (
@@ -597,8 +834,7 @@ export function JsonDrawer({
                   <span>{selectedSkillContent.length} zn.</span>
                 </div>
               </div>
-            ) : selectedFile.kind === 'agent_md' &&
-              !isSkillsWorkspace &&
+            ) : canEditAgentMd &&
               mdViewMode === 'edit_prompt' &&
               selectedNodeId &&
               selectedNodePrompt !== null ? (
@@ -797,29 +1033,19 @@ export function JsonDrawer({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onImportFile}
-            title="Wczytaj plik opencode.json (.jsonc) z konfiguracją agentów"
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-transparent px-3 py-1.5 font-mono text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer whitespace-nowrap"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            <span>Wczytaj .json</span>
-          </button>
-
-          {supportsDirectoryPicker() && (
+        {supportsDirectoryPicker() && (
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onSaveToDiskFolder}
-              title="Zapisz strukturę .opencode (pliki .md + bazowy opencode.json) bezpośrednio do folderu na dysku"
+              title="Zapisz strukturę .opencode (pliki .md + bazowy opencode.json + opencode-forge) bezpośrednio do folderu na dysku"
               className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-transparent px-3 py-1.5 font-mono text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer whitespace-nowrap"
             >
               <FolderOutput className="h-3.5 w-3.5" />
               <span>Zapisz do folderu</span>
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </aside>
   );

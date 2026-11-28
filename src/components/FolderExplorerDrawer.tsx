@@ -16,6 +16,7 @@ import type { WorkspaceFileNode } from '../types/schema';
 import {
   buildTreeFromFileList,
   collectAgentMarkdownFiles,
+  findForgeConfigJsonNode,
   findOpenCodeConfigJsonNode,
   pickFolderViaSystemDialog,
   readWorkspaceFileText,
@@ -30,12 +31,14 @@ interface FolderExplorerDrawerProps {
   onSelectAgentKeyFromDisk?: (agentKey: string) => void;
   onLoadJsonFromDisk: (
     rawText: string,
-    fileName: string
-  ) => { ok: true } | { ok: false; error: string };
+    fileName: string,
+    rawForgeConfig?: string | null
+  ) => { ok: true; notice?: string } | { ok: false; error: string };
   onLoadMarkdownTeamFromDisk: (
     files: MarkdownFileInput[],
-    sourceLabel: string
-  ) => { ok: true } | { ok: false; error: string };
+    sourceLabel: string,
+    rawForgeConfig?: string | null
+  ) => { ok: true; notice?: string } | { ok: false; error: string };
 }
 
 export function FolderExplorerDrawer({
@@ -78,10 +81,24 @@ export function FolderExplorerDrawer({
     return next;
   };
 
+  const readForgeConfigFromTree = async (
+    nodes: WorkspaceFileNode[]
+  ): Promise<string | null> => {
+    const forgeNode = findForgeConfigJsonNode(nodes);
+    if (!forgeNode) return null;
+    try {
+      return await readWorkspaceFileText(forgeNode);
+    } catch {
+      return null;
+    }
+  };
+
   const applyScannedWorkspace = async (result: FolderScanResult) => {
     setScanResult(result);
     setExpandedDirs(collectInitialExpanded(result.tree));
     setSelectedFilePath(null);
+
+    const rawForgeConfig = await readForgeConfigFromTree(result.tree);
 
     // Jeśli wskazany folder zawiera agentów w `agents/` lub plik `opencode.json`, automatycznie załaduj na płótno
     const agentMdNodes = collectAgentMarkdownFiles(result.tree, result.rootName);
@@ -92,12 +109,14 @@ export function FolderExplorerDrawer({
           content: await readWorkspaceFileText(node),
         }))
       );
-      const res = onLoadMarkdownTeamFromDisk(inputs, result.rootName);
+      const res = onLoadMarkdownTeamFromDisk(inputs, result.rootName, rawForgeConfig);
       setRawFilePreview({
         name: result.rootName,
         content: '',
         statusMessage: res.ok
-          ? `Odczytano środowisko ${result.rootName} i załadowano ${inputs.length} kart z agents/ na płótno.`
+          ? res.notice
+            ? `Odczytano środowisko ${result.rootName} (${inputs.length} kart z agents/). ${res.notice}`
+            : `Odczytano środowisko ${result.rootName} i załadowano ${inputs.length} kart z agents/ na płótno.`
           : res.error,
         isError: !res.ok,
       });
@@ -107,12 +126,14 @@ export function FolderExplorerDrawer({
     const configNode = findOpenCodeConfigJsonNode(result.tree);
     if (configNode) {
       const text = await readWorkspaceFileText(configNode);
-      const res = onLoadJsonFromDisk(text, configNode.name);
+      const res = onLoadJsonFromDisk(text, configNode.name, rawForgeConfig);
       setRawFilePreview({
         name: configNode.name,
         content: text,
         statusMessage: res.ok
-          ? `Odczytano ${configNode.name} i odtworzono karty na płótnie.`
+          ? res.notice
+            ? `Odczytano ${configNode.name}. ${res.notice}`
+            : `Odczytano ${configNode.name} i odtworzono karty na płótnie.`
           : res.error,
         isError: !res.ok,
       });
@@ -273,12 +294,15 @@ export function FolderExplorerDrawer({
           content: await readWorkspaceFileText(node),
         }))
       );
-      const res = onLoadMarkdownTeamFromDisk(inputs, scanResult.rootName);
+      const rawForgeConfig = await readForgeConfigFromTree(scanResult.tree);
+      const res = onLoadMarkdownTeamFromDisk(inputs, scanResult.rootName, rawForgeConfig);
       setRawFilePreview({
         name: `${scanResult.rootName} (${inputs.length} agentów)`,
         content: '',
         statusMessage: res.ok
-          ? `Załadowano ${inputs.length} plików z agents/ na płótno.`
+          ? res.notice
+            ? `Załadowano ${inputs.length} plików z agents/. ${res.notice}`
+            : `Załadowano ${inputs.length} plików z agents/ na płótno.`
           : res.error,
         isError: !res.ok,
       });
@@ -312,12 +336,17 @@ export function FolderExplorerDrawer({
           node.name.toLowerCase() === 'opencode.json' ||
           node.name.toLowerCase() === 'opencode.jsonc';
         if (isConfigFile) {
-          const loadAttempt = onLoadJsonFromDisk(text, node.name);
+          const rawForgeConfig = scanResult
+            ? await readForgeConfigFromTree(scanResult.tree)
+            : undefined;
+          const loadAttempt = onLoadJsonFromDisk(text, node.name, rawForgeConfig);
           setRawFilePreview({
             name: node.name,
             content: text,
             statusMessage: loadAttempt.ok
-              ? `Wczytano konfigurację z ${node.name}.`
+              ? loadAttempt.notice
+                ? `Wczytano konfigurację z ${node.name}. ${loadAttempt.notice}`
+                : `Wczytano konfigurację z ${node.name}.`
               : `${loadAttempt.error} Poniżej podgląd pliku.`,
             isError: !loadAttempt.ok,
           });

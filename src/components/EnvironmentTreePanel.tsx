@@ -4,9 +4,12 @@ import {
   ChevronRight,
   FileCode2,
   FileJson,
+  FileText,
   Folder,
   FolderOpen,
+  Lock,
   Sparkles,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -23,7 +26,10 @@ export type SelectedEnvironmentFile =
   | { kind: 'opencode_json' }
   | { kind: 'package_json' }
   | { kind: 'agent_md'; nodeId: string }
-  | { kind: 'skill_md'; skillId: string };
+  | { kind: 'skill_md'; skillId: string }
+  | { kind: 'forge_config' }
+  | { kind: 'forge_schema' }
+  | { kind: 'forge_readme' };
 
 interface EnvironmentTreePanelProps {
   isOpen: boolean;
@@ -49,6 +55,7 @@ export function EnvironmentTreePanel({
   const [agentsExpanded, setAgentsExpanded] = useState(true);
   const [teamExpanded, setTeamExpanded] = useState(true);
   const [skillsExpanded, setSkillsExpanded] = useState(true);
+  const [forgeExpanded, setForgeExpanded] = useState(true);
 
   const cleanTeam = useMemo(() => sanitizeTeamPath(teamName), [teamName]);
 
@@ -56,18 +63,42 @@ export function EnvironmentTreePanel({
 
   const isAgentsWorkspace = workspaceMode === 'agents';
   const isSkillsWorkspace = workspaceMode === 'skills';
+  const isConfigWorkspace = workspaceMode === 'config';
+
+  const activeSpaceLabel = isConfigWorkspace
+    ? 'Aktywna przestrzeń: opencode.json'
+    : isSkillsWorkspace
+      ? 'Aktywna przestrzeń: skills/'
+      : 'Aktywna przestrzeń: agents/';
+
+  const activeSpaceColor = isConfigWorkspace
+    ? 'var(--accent-config)'
+    : isSkillsWorkspace
+      ? 'var(--accent-skill)'
+      : 'var(--accent-agent)';
 
   const agentsBlock = (
     <div
       className={
         isAgentsWorkspace
-          ? 'rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-inset)] p-2'
+          ? 'rounded-[2px] border p-2 transition-colors'
           : 'rounded-[2px] border border-transparent px-1 py-0.5 opacity-60 transition-opacity hover:opacity-95'
+      }
+      style={
+        isAgentsWorkspace
+          ? {
+              backgroundColor: 'var(--tree-active-agent-bg)',
+              borderColor: 'var(--accent-agent)',
+            }
+          : undefined
       }
     >
       {isAgentsWorkspace && (
         <div className="mb-1 flex items-center justify-between gap-2 px-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
+          <span
+            className="text-[10px] font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--accent-agent)' }}
+          >
             Aktywny obszar edycji
           </span>
           <span className="text-[10px] text-[var(--text-muted)] tabular-nums">
@@ -87,7 +118,10 @@ export function EnvironmentTreePanel({
           ) : (
             <ChevronRight className="h-3 w-3 text-[var(--text-muted)]" />
           )}
-          <FolderOpen className="h-3.5 w-3.5 text-[var(--accent-agent)]" />
+          <FolderOpen
+            className="h-3.5 w-3.5"
+            style={{ color: 'var(--accent-agent)' }}
+          />
           <span>agents/</span>
         </span>
         {!isAgentsWorkspace && (
@@ -137,7 +171,7 @@ export function EnvironmentTreePanel({
                         }
                         className={`flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-[var(--accent-subagent-soft)] text-[var(--text-primary)] font-semibold'
+                            ? 'bg-[var(--accent-agent-soft)] text-[var(--text-primary)] font-semibold'
                             : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
                         }`}
                       >
@@ -173,7 +207,7 @@ export function EnvironmentTreePanel({
                   }
                   className={`flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-[var(--accent-subagent-soft)] text-[var(--text-primary)] font-semibold'
+                      ? 'bg-[var(--accent-agent-soft)] text-[var(--text-primary)] font-semibold'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -195,13 +229,24 @@ export function EnvironmentTreePanel({
     <div
       className={
         isSkillsWorkspace
-          ? 'rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-inset)] p-2'
+          ? 'rounded-[2px] border p-2 transition-colors'
           : 'rounded-[2px] border border-transparent px-1 py-0.5 opacity-60 transition-opacity hover:opacity-95'
+      }
+      style={
+        isSkillsWorkspace
+          ? {
+              backgroundColor: 'var(--tree-active-skill-bg)',
+              borderColor: 'var(--accent-skill)',
+            }
+          : undefined
       }
     >
       {isSkillsWorkspace && (
         <div className="mb-1 flex items-center justify-between gap-2 px-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
+          <span
+            className="text-[10px] font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--accent-skill)' }}
+          >
             Aktywny obszar edycji
           </span>
           <span className="text-[10px] text-[var(--text-muted)] tabular-nums">
@@ -221,7 +266,10 @@ export function EnvironmentTreePanel({
           ) : (
             <ChevronRight className="h-3 w-3 text-[var(--text-muted)]" />
           )}
-          <FolderOpen className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+          <FolderOpen
+            className="h-3.5 w-3.5"
+            style={{ color: 'var(--accent-skill)' }}
+          />
           <span>skills/</span>
         </span>
         {!isSkillsWorkspace && (
@@ -254,11 +302,19 @@ export function EnvironmentTreePanel({
                   }
                   className={`flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-[var(--accent-agent-soft)] text-[var(--text-primary)] font-semibold'
+                      ? 'text-[var(--text-primary)] font-semibold'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
                   }`}
+                  style={
+                    isSelected
+                      ? { backgroundColor: 'var(--accent-skill-soft)' }
+                      : undefined
+                  }
                 >
-                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                  <Sparkles
+                    className="h-3.5 w-3.5 shrink-0"
+                    style={{ color: 'var(--accent-skill)' }}
+                  />
                   <span className="truncate">{skill.skillKey}/SKILL.md</span>
                 </button>
               );
@@ -275,7 +331,7 @@ export function EnvironmentTreePanel({
       className="fixed right-0 lg:right-[480px] top-14 bottom-0 z-26 lg:z-24 flex w-full max-w-[340px] flex-col border-l border-[var(--border-subtle)] bg-[var(--surface-primary)] shadow-2xl"
     >
       {/* Nagłówek */}
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
+      <div className="flex items-start justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
         <div className="min-w-0">
           <h3
             className="text-sm font-bold uppercase tracking-wider text-[var(--text-primary)] truncate"
@@ -283,10 +339,11 @@ export function EnvironmentTreePanel({
           >
             Drzewo środowiska
           </h3>
-          <p className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">
-            {isSkillsWorkspace
-              ? 'Aktywna przestrzeń: skills/'
-              : 'Aktywna przestrzeń: agents/'}
+          <p
+            className="mt-0.5 font-mono text-[11px] font-medium"
+            style={{ color: activeSpaceColor }}
+          >
+            {activeSpaceLabel}
           </p>
         </div>
 
@@ -300,7 +357,7 @@ export function EnvironmentTreePanel({
         </button>
       </div>
 
-      {/* Zawartość drzewa .opencode */}
+      {/* Zawartość drzewa .opencode (stała kolejność folderów niezależnie od wybranego płótna) */}
       <div className="flex-1 overflow-y-auto p-3.5 font-mono text-xs">
         <div className="flex items-center justify-between gap-2 px-1 py-1 font-semibold text-[var(--text-secondary)]">
           <span className="inline-flex items-center gap-1.5">
@@ -313,27 +370,72 @@ export function EnvironmentTreePanel({
         </div>
 
         <div className="ml-2.5 mt-1 border-l border-[var(--border-subtle)] pl-2.5 space-y-1.5">
-          {/* Przytłumione pliki bazowe */}
-          <div className="space-y-0.5 opacity-55 transition-opacity hover:opacity-90">
+          {/* Stała pozycja 1: opencode.json (z podświetleniem aktywnej przestrzeni gdy wybrane płótno config) */}
+          <div
+            className={
+              isConfigWorkspace
+                ? 'rounded-[2px] border p-2 transition-colors'
+                : 'rounded-[2px] border border-transparent px-1 py-0.5 opacity-60 transition-opacity hover:opacity-95'
+            }
+            style={
+              isConfigWorkspace
+                ? {
+                    backgroundColor: 'var(--tree-active-config-bg)',
+                    borderColor: 'var(--accent-config)',
+                  }
+                : undefined
+            }
+          >
+            {isConfigWorkspace && (
+              <div className="mb-1 flex items-center justify-between gap-2 px-1">
+                <span
+                  className="text-[10px] font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--accent-config)' }}
+                >
+                  Aktywny obszar edycji
+                </span>
+                <span className="text-[10px] text-[var(--text-muted)]">json</span>
+              </div>
+            )}
+
             <button
               type="button"
               onClick={() => onSelectFile({ kind: 'opencode_json' })}
               className={`flex w-full items-center justify-between gap-2 rounded-[2px] px-2 py-1 text-left transition-colors cursor-pointer ${
                 selectedFile.kind === 'opencode_json'
-                  ? 'bg-[var(--accent-agent-soft)] text-[var(--text-primary)] font-semibold opacity-100'
-                  : 'text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-secondary)]'
+                  ? 'text-[var(--text-primary)] font-semibold'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
               }`}
+              style={
+                selectedFile.kind === 'opencode_json'
+                  ? { backgroundColor: 'var(--accent-config-soft)' }
+                  : undefined
+              }
             >
               <span className="inline-flex items-center gap-2 min-w-0">
-                <FileJson className="h-3.5 w-3.5 shrink-0" />
+                <FileJson
+                  className="h-3.5 w-3.5 shrink-0"
+                  style={{ color: 'var(--accent-config)' }}
+                />
                 <span className="truncate">opencode.json</span>
               </span>
-              <span className="text-[10px] shrink-0">baza</span>
+              <span className="text-[10px] shrink-0 text-[var(--text-muted)]">baza</span>
             </button>
+          </div>
 
+          {/* Stała pozycja 2: package.json */}
+          <div className="relative pl-1 opacity-65 transition-opacity hover:opacity-95">
+            <span
+              aria-hidden="true"
+              title="Plik pomocniczy — podgląd tylko do odczytu"
+              className="pointer-events-none absolute -left-[17px] top-1/2 flex h-3.5 w-3.5 -translate-y-1/2 items-center justify-center rounded-[2px] bg-[var(--surface-primary)] text-[var(--text-muted)]"
+            >
+              <Lock className="h-2.5 w-2.5" />
+            </span>
             <button
               type="button"
               onClick={() => onSelectFile({ kind: 'package_json' })}
+              title="Plik pomocniczy .opencode/package.json — podgląd tylko do odczytu"
               className={`flex w-full items-center justify-between gap-2 rounded-[2px] px-2 py-1 text-left transition-colors cursor-pointer ${
                 selectedFile.kind === 'package_json'
                   ? 'bg-[var(--accent-agent-soft)] text-[var(--text-primary)] font-semibold opacity-100'
@@ -348,19 +450,108 @@ export function EnvironmentTreePanel({
             </button>
           </div>
 
-          {isSkillsWorkspace ? (
-            <>
-              {skillsBlock}
-              {agentsBlock}
-            </>
-          ) : (
-            <>
-              {agentsBlock}
-              {skillsBlock}
-            </>
-          )}
+          {/* Stała pozycja 3: agents/ */}
+          {agentsBlock}
 
-          {/* Przytłumione przyszłe foldery środowiska .opencode */}
+          {/* Stała pozycja 4: skills/ */}
+          {skillsBlock}
+
+          {/* Stała pozycja 5: opencode-forge/ (konfiguracja samego edytora — ignorowana przez OpenCode) */}
+          <div className="rounded-[2px] border border-transparent px-1 py-0.5 opacity-85 transition-opacity hover:opacity-100">
+            <button
+              type="button"
+              onClick={() => setForgeExpanded((prev) => !prev)}
+              className="flex w-full items-center justify-between gap-2 rounded-[2px] px-1.5 py-1 text-left font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                {forgeExpanded ? (
+                  <ChevronDown className="h-3 w-3 text-[var(--text-muted)] shrink-0" />
+                ) : (
+                  <ChevronRight className="h-3 w-3 text-[var(--text-muted)] shrink-0" />
+                )}
+                <Wrench className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                <span className="truncate">opencode-forge/</span>
+              </span>
+              <span className="text-[10px] font-normal text-[var(--text-muted)] shrink-0">
+                edytor
+              </span>
+            </button>
+
+            {forgeExpanded && (
+              <div className="ml-3.5 mt-0.5 border-l border-[var(--border-subtle)] pl-3 space-y-0.5">
+                <div className="relative">
+                  <span
+                    aria-hidden="true"
+                    title="Plik konfiguracyjny edytora — podgląd tylko do odczytu"
+                    className="pointer-events-none absolute -left-[19px] top-1/2 flex h-3.5 w-3.5 -translate-y-1/2 items-center justify-center rounded-[2px] bg-[var(--surface-primary)] text-[var(--text-muted)]"
+                  >
+                    <Lock className="h-2.5 w-2.5" />
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onSelectFile({ kind: 'forge_config' })}
+                    title="Plik konfiguracyjny edytora — podgląd tylko do odczytu (nie edytuj ręcznie)"
+                    className={`flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left transition-colors cursor-pointer ${
+                      selectedFile.kind === 'forge_config'
+                        ? 'bg-[var(--accent-agent-soft)] text-[var(--text-primary)] font-semibold'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <FileJson className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                    <span className="truncate">forge-config.json</span>
+                  </button>
+                </div>
+
+                <div className="relative">
+                  <span
+                    aria-hidden="true"
+                    title="Plik konfiguracyjny edytora — podgląd tylko do odczytu"
+                    className="pointer-events-none absolute -left-[19px] top-1/2 flex h-3.5 w-3.5 -translate-y-1/2 items-center justify-center rounded-[2px] bg-[var(--surface-primary)] text-[var(--text-muted)]"
+                  >
+                    <Lock className="h-2.5 w-2.5" />
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onSelectFile({ kind: 'forge_schema' })}
+                    title="Schemat konfiguracji edytora — podgląd tylko do odczytu (nie edytuj ręcznie)"
+                    className={`flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left transition-colors cursor-pointer ${
+                      selectedFile.kind === 'forge_schema'
+                        ? 'bg-[var(--accent-agent-soft)] text-[var(--text-primary)] font-semibold'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <FileJson className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                    <span className="truncate">forge-config.schema.json</span>
+                  </button>
+                </div>
+
+                <div className="relative">
+                  <span
+                    aria-hidden="true"
+                    title="Plik konfiguracyjny edytora — podgląd tylko do odczytu"
+                    className="pointer-events-none absolute -left-[19px] top-1/2 flex h-3.5 w-3.5 -translate-y-1/2 items-center justify-center rounded-[2px] bg-[var(--surface-primary)] text-[var(--text-muted)]"
+                  >
+                    <Lock className="h-2.5 w-2.5" />
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onSelectFile({ kind: 'forge_readme' })}
+                    title="Dokumentacja folderu opencode-forge — podgląd tylko do odczytu (nie edytuj ręcznie)"
+                    className={`flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left transition-colors cursor-pointer ${
+                      selectedFile.kind === 'forge_readme'
+                        ? 'bg-[var(--accent-agent-soft)] text-[var(--text-primary)] font-semibold'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                    <span className="truncate">forge-readme.md</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Stała pozycja 6: przytłumione przyszłe foldery środowiska .opencode */}
           <div className="space-y-0.5 opacity-45">
             {OPENCODE_STATIC_EMPTY_DIRS.map((dirName) => (
               <div
@@ -380,7 +571,7 @@ export function EnvironmentTreePanel({
 
       {/* Stopka informacyjna */}
       <div className="border-t border-[var(--border-subtle)] bg-[var(--surface-inset)] px-4 py-2.5 text-[11px] leading-relaxed text-[var(--text-muted)]">
-        Kliknij plik na drzewie, aby podejrzeć jego treść. W paczce <span className="font-mono text-[var(--text-secondary)]">.zip</span> zapisywane są foldery <span className="font-mono text-[var(--text-secondary)]">agents/</span> oraz <span className="font-mono text-[var(--text-secondary)]">skills/</span>.
+        Kliknij plik na drzewie, aby podejrzeć jego treść. Paczka <span className="font-mono text-[var(--text-secondary)]">.zip</span> zawiera <span className="font-mono text-[var(--text-secondary)]">agents/</span>, <span className="font-mono text-[var(--text-secondary)]">skills/</span> oraz <span className="font-mono text-[var(--text-secondary)]">opencode-forge/</span>.
       </div>
     </aside>
   );

@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Copy,
   GripHorizontal,
+  Maximize2,
   Palette,
   Plus,
   Sparkles,
@@ -47,13 +48,14 @@ function hexToRgba(hex: string, alpha: number): string {
 }
 
 export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlowNode>) {
-  const { updateSkillData, duplicateSkill, deleteSkill } = useCanvasActions();
+  const { updateSkillData, duplicateSkill, deleteSkill, openSkillModal } =
+    useCanvasActions();
   const [triggerDraft, setTriggerDraft] = useState('');
   const [showContent, setShowContent] = useState(true);
   const [showColorPalette, setShowColorPalette] = useState(false);
 
   const customHex = parseValidHexColor(data.color);
-  const accentColor = customHex ?? 'var(--accent-primary)';
+  const accentColor = customHex ?? 'var(--accent-skill)';
   const cleanKey = sanitizeSlug(data.skillKey, 'skill');
 
   const baseBorderColor = selected ? accentColor : 'var(--border-subtle)';
@@ -303,18 +305,30 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
       {/* Sekcja 2: Treść instrukcji SKILL.md */}
       <div className="px-4 py-2.5 space-y-2">
         <div className="nodrag flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setShowContent((prev) => !prev)}
-            className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-          >
-            {showContent ? (
-              <ChevronDown className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronRight className="h-3.5 w-3.5" />
-            )}
-            <span>Instrukcje SKILL.md ({data.content.length} zn.)</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowContent((prev) => !prev)}
+              className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              {showContent ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" />
+              )}
+              <span>Instrukcje SKILL.md ({data.content.length} zn.)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openSkillModal(id)}
+              title="Otwórz edytor skilla w dużym oknie modalnym"
+              aria-label="Otwórz edytor skilla w dużym oknie modalnym"
+              className="rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1 text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] cursor-pointer"
+            >
+              <Maximize2 className="h-3 w-3" />
+            </button>
+          </div>
 
           <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
             YAML + Markdown
@@ -322,16 +336,27 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
         </div>
 
         {showContent && (
-          <textarea
-            rows={5}
-            value={data.content}
-            onChange={(e) =>
-              updateSkillData(id, (prev) => ({ ...prev, content: e.target.value }))
-            }
-            placeholder="# Nazwa skilla&#10;&#10;Opisz instrukcje i kroki procedury dla OpenCode..."
-            aria-label="Treść Markdown pliku SKILL.md"
-            className="nodrag w-full resize-y rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-2 font-mono text-[11px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
-          />
+          <div className="nodrag relative">
+            <textarea
+              rows={5}
+              value={data.content}
+              onChange={(e) =>
+                updateSkillData(id, (prev) => ({ ...prev, content: e.target.value }))
+              }
+              placeholder="# Nazwa skilla&#10;&#10;Opisz instrukcje i kroki procedury dla OpenCode..."
+              aria-label="Treść Markdown pliku SKILL.md"
+              className="w-full resize-y rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-2 pr-8 font-mono text-[11px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => openSkillModal(id)}
+              title="Powiększ do dużego okna edytora skilla"
+              aria-label="Powiększ do dużego okna edytora skilla"
+              className="absolute right-1.5 top-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)]/90 p-1 text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] cursor-pointer"
+            >
+              <Maximize2 className="h-3 w-3" />
+            </button>
+          </div>
         )}
       </div>
     </article>

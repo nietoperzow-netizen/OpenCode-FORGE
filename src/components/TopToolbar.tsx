@@ -2,7 +2,9 @@ import { useState } from 'react';
 import {
   BookOpen,
   FileCode2,
+  FileJson,
   HelpCircle,
+  Magnet,
   Maximize2,
   PackageOpen,
   Palette,
@@ -14,6 +16,7 @@ import {
   AVATAR_STYLE_OPTIONS,
   type AvatarStyleFilter,
 } from '../data/avatarLibrary';
+import { useI18n } from '../i18n';
 import { sanitizeTeamPath } from '../schema/opencodeAdapter';
 import { THEME_PALETTES, type ThemeId } from '../theme/palettes';
 import type { WorkspaceMode } from '../types/schema';
@@ -29,6 +32,8 @@ interface TopToolbarProps {
   onChangeWorkspaceMode: (mode: WorkspaceMode) => void;
   agentTotalCount: number;
   skillCount: number;
+  snapEnabled: boolean;
+  onToggleSnap: () => void;
   onFitView: () => void;
   onOpenHelp: () => void;
   onExportZip: () => void;
@@ -49,6 +54,8 @@ export function TopToolbar({
   onChangeWorkspaceMode,
   agentTotalCount,
   skillCount,
+  snapEnabled,
+  onToggleSnap,
   onFitView,
   onOpenHelp,
   onExportZip,
@@ -57,78 +64,83 @@ export function TopToolbar({
   isImportDrawerOpen,
   onToggleImportDrawer,
 }: TopToolbarProps) {
+  const { t } = useI18n();
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [teamHelpOpen, setTeamHelpOpen] = useState(false);
 
   return (
     <header className="relative z-30 flex h-14 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--surface-primary)] px-4">
-      {/* Strefa 1: Nazwa OPENCODE FORGE z numerem wersji oraz prefiks drużyny (namespace) */}
+      {/* Strefa 1: Nazwa OPENCODE FORGE oraz prefiks drużyny (widoczny wyłącznie w przestrzeni Agenci) */}
       <div className="flex items-center gap-4 shrink-0">
         <div className="flex flex-col leading-none shrink-0">
           <span
             className="text-base font-bold tracking-wider uppercase text-[var(--text-primary)] whitespace-nowrap"
             style={{ fontFamily: 'var(--font-display)' }}
           >
-            OPENCODE FORGE
+            {t('app.title')}
           </span>
           <span className="mt-0.5 font-mono text-[10px] font-medium text-[var(--text-muted)] tabular-nums">
             v0.9.0
           </span>
         </div>
 
-        <div className="relative hidden lg:flex items-center gap-1">
-          <label className="flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 py-1 font-mono text-xs">
-            <span className="text-[var(--text-muted)] whitespace-nowrap">drużyna:</span>
-            <input
-              type="text"
-              value={teamName}
-              onChange={(e) => onChangeTeamName(sanitizeTeamPath(e.target.value))}
-              placeholder="brak (główny)"
-              title="Prefiks podfolderu w .opencode/agents/<drużyna>/<agent>.md (namespace identyfikatora w OpenCode)"
-              className="w-24 bg-transparent text-[var(--accent-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-            />
-          </label>
+        {workspaceMode === 'agents' && (
+          <div className="relative hidden lg:flex items-center gap-1">
+            <label className="flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 py-1 font-mono text-xs">
+              <span className="text-[var(--text-muted)] whitespace-nowrap">
+                {t('toolbar.team.label')}
+              </span>
+              <input
+                type="text"
+                value={teamName}
+                onChange={(e) => onChangeTeamName(sanitizeTeamPath(e.target.value))}
+                placeholder="brak (główny)"
+                title="Prefiks podfolderu w .opencode/agents/<drużyna>/<agent>.md (namespace identyfikatora w OpenCode)"
+                className="w-24 bg-transparent text-[var(--accent-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+              />
+            </label>
 
-          <button
-            type="button"
-            onClick={() => setTeamHelpOpen((prev) => !prev)}
-            onMouseEnter={() => setTeamHelpOpen(true)}
-            onMouseLeave={() => setTeamHelpOpen(false)}
-            aria-label="Co oznacza pole drużyna (team)?"
-            title="Czym jest drużyna (team) w OpenCode?"
-            className="rounded-[2px] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--accent-primary)] cursor-pointer"
-          >
-            <HelpCircle className="h-3.5 w-3.5" />
-          </button>
-
-          {teamHelpOpen && (
-            <div
+            <button
+              type="button"
+              onClick={() => setTeamHelpOpen((prev) => !prev)}
               onMouseEnter={() => setTeamHelpOpen(true)}
               onMouseLeave={() => setTeamHelpOpen(false)}
-              className="absolute left-0 top-full z-50 mt-2 w-80 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-3 text-[11px] leading-relaxed text-[var(--text-secondary)] shadow-2xl"
+              aria-label="Co oznacza pole drużyna (team)?"
+              title="Czym jest drużyna (team) w OpenCode?"
+              className="rounded-[2px] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--accent-primary)] cursor-pointer"
             >
-              <div className="font-mono text-[11px] font-semibold text-[var(--text-primary)]">
-                Czym jest „drużyna” (team) w OpenCode?
+              <HelpCircle className="h-3.5 w-3.5" />
+            </button>
+
+            {teamHelpOpen && (
+              <div
+                onMouseEnter={() => setTeamHelpOpen(true)}
+                onMouseLeave={() => setTeamHelpOpen(false)}
+                className="absolute left-0 top-full z-50 mt-2 w-80 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-3 text-[11px] leading-relaxed text-[var(--text-secondary)] shadow-2xl"
+              >
+                <div className="font-mono text-[11px] font-semibold text-[var(--text-primary)]">
+                  Czym jest „drużyna” (team) w OpenCode?
+                </div>
+                <p className="mt-1.5">
+                  Podfolder w <span className="font-mono text-[var(--text-primary)]">.opencode/agents/</span> nie przełącza aktywnego trybu sesji — tworzy <strong>prefiks przestrzeni nazw (namespace)</strong> w identyfikatorze agenta, ułatwiając porządkowanie większych zespołów.
+                </p>
+                <div className="mt-2 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-2 font-mono text-[10px] text-[var(--text-primary)] space-y-0.5">
+                  <div>architect.md → architect</div>
+                  <div>backend/api.md → backend/api</div>
+                  <div>qa/tester.md → qa/tester</div>
+                </div>
               </div>
-              <p className="mt-1.5">
-                Podfolder w <span className="font-mono text-[var(--text-primary)]">.opencode/agents/</span> nie przełącza aktywnego trybu sesji — tworzy <strong>prefiks przestrzeni nazw (namespace)</strong> w identyfikatorze agenta, ułatwiając porządkowanie większych zespołów.
-              </p>
-              <div className="mt-2 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-2 font-mono text-[10px] text-[var(--text-primary)] space-y-0.5">
-                <div>architect.md → architect</div>
-                <div>backend/api.md → backend/api</div>
-                <div>qa/tester.md → qa/tester</div>
-              </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Strefa 2: Przełącznik przestrzeni roboczej (Agenci / Skille) oraz akcje planszy */}
+      {/* Strefa 2: Trójdzielny przełącznik przestrzeni roboczej + Snap + Dopasuj + Pomoc */}
       <div className="flex items-center gap-2 overflow-x-auto">
         <div
           role="tablist"
           aria-label="Przestrzeń robocza płótna"
-          className="inline-flex items-center rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-0.5 font-mono shrink-0"
+          className="inline-flex items-center gap-0.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-0.5 font-mono shrink-0"
         >
           <button
             type="button"
@@ -136,15 +148,21 @@ export function TopToolbar({
             aria-selected={workspaceMode === 'agents'}
             onClick={() => onChangeWorkspaceMode('agents')}
             title="Przestrzeń definicji agentów i subagentów (.opencode/agents/)"
-            className={`inline-flex items-center gap-1.5 rounded-[1px] px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className="inline-flex items-center gap-1.5 rounded-[1px] px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            style={
               workspaceMode === 'agents'
-                ? 'bg-[var(--surface-elevated)] text-[var(--accent-agent)]'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-            }`}
+                ? {
+                    backgroundColor: 'var(--accent-agent)',
+                    color: 'var(--accent-primary-fg)',
+                  }
+                : {
+                    color: 'var(--text-muted)',
+                  }
+            }
           >
             <Users className="h-3.5 w-3.5" />
-            <span>Agenci</span>
-            <span className="text-[10px] opacity-75 tabular-nums">{agentTotalCount}</span>
+            <span>{t('toolbar.workspace.agents')}</span>
+            <span className="text-[10px] opacity-80 tabular-nums">{agentTotalCount}</span>
           </button>
 
           <button
@@ -153,17 +171,76 @@ export function TopToolbar({
             aria-selected={workspaceMode === 'skills'}
             onClick={() => onChangeWorkspaceMode('skills')}
             title="Przestrzeń zarządzania skillami (.opencode/skills/)"
-            className={`inline-flex items-center gap-1.5 rounded-[1px] px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className="inline-flex items-center gap-1.5 rounded-[1px] px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            style={
               workspaceMode === 'skills'
-                ? 'bg-[var(--surface-elevated)] text-[var(--accent-primary)]'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-            }`}
+                ? {
+                    backgroundColor: 'var(--accent-skill)',
+                    color: 'var(--accent-primary-fg)',
+                  }
+                : {
+                    color: 'var(--text-muted)',
+                  }
+            }
           >
             <Sparkles className="h-3.5 w-3.5" />
-            <span>Skille</span>
-            <span className="text-[10px] opacity-75 tabular-nums">{skillCount}</span>
+            <span>{t('toolbar.workspace.skills')}</span>
+            <span className="text-[10px] opacity-80 tabular-nums">{skillCount}</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={workspaceMode === 'config'}
+            onClick={() => onChangeWorkspaceMode('config')}
+            title="Przestrzeń konfiguracji globalnej (.opencode/opencode.json)"
+            className="inline-flex items-center gap-1.5 rounded-[1px] px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            style={
+              workspaceMode === 'config'
+                ? {
+                    backgroundColor: 'var(--accent-config)',
+                    color: 'var(--accent-primary-fg)',
+                  }
+                : {
+                    color: 'var(--text-muted)',
+                  }
+            }
+          >
+            <FileJson className="h-3.5 w-3.5" />
+            <span>{t('toolbar.workspace.config')}</span>
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={onToggleSnap}
+          aria-pressed={snapEnabled}
+          title={
+            snapEnabled
+              ? 'Przyciąganie do siatki i wyrównywanie kart z odstępem: WŁĄCZONE'
+              : 'Przyciąganie do siatki i wyrównywanie kart: WYŁĄCZONE'
+          }
+          className="inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1.5 font-mono text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          style={
+            snapEnabled
+              ? {
+                  borderColor: 'var(--accent-primary)',
+                  backgroundColor: 'var(--accent-agent-soft)',
+                  color: 'var(--text-primary)',
+                }
+              : {
+                  borderColor: 'var(--border-subtle)',
+                  backgroundColor: 'transparent',
+                  color: 'var(--text-muted)',
+                }
+          }
+        >
+          <Magnet
+            className="h-3.5 w-3.5"
+            style={{ color: snapEnabled ? 'var(--accent-primary)' : undefined }}
+          />
+          <span className="hidden md:inline">{t('toolbar.snap')}</span>
+        </button>
 
         <button
           type="button"
@@ -172,7 +249,7 @@ export function TopToolbar({
           className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-transparent px-3 py-1.5 font-mono text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Maximize2 className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">Dopasuj</span>
+          <span className="hidden md:inline">{t('toolbar.fitView')}</span>
         </button>
 
         <button
@@ -182,7 +259,7 @@ export function TopToolbar({
           className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-transparent px-3 py-1.5 font-mono text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0 cursor-pointer"
         >
           <BookOpen className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-          <span>Pomoc</span>
+          <span>{t('toolbar.help')}</span>
         </button>
       </div>
 
@@ -199,7 +276,7 @@ export function TopToolbar({
           }`}
         >
           <Upload className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Wczytaj</span>
+          <span className="hidden sm:inline">{t('toolbar.load')}</span>
         </button>
 
         <button
@@ -209,7 +286,7 @@ export function TopToolbar({
           className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-transparent px-3 py-1.5 font-mono text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0 cursor-pointer"
         >
           <PackageOpen className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Eksport ZIP</span>
+          <span className="hidden sm:inline">{t('toolbar.exportZip')}</span>
         </button>
 
         {/* Przełącznik schematów kolorystycznych oraz stylu avatarów */}
@@ -354,7 +431,7 @@ export function TopToolbar({
           }}
         >
           <FileCode2 className="h-3.5 w-3.5" />
-          <span>Wynik .opencode</span>
+          <span>{t('toolbar.output')}</span>
         </button>
       </div>
     </header>

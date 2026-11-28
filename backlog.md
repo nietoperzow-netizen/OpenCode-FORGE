@@ -120,5 +120,28 @@ Zweryfikowano oficjalną dokumentację **OpenCode** (`opencode.ai/docs/agents` o
   - Przeciągnięcie karty z jednego prostokąta drużyny do drugiego automatycznie zmienia jej przestrzeń nazw i aktualizuje powiązania `task`/`subagent` w plikach `.md`.
   - Przesuwanie lub zmiana rozmiaru prostokąta drużyny pozwala wygodnie przestawiać całą grupę agentów jednym ruchem.
 
+---
+
+## 6. Internacjonalizacja (i18n / n18i) i odporność konfiguracji edytora
+
+### A. Architektura tłumaczeń interfejsu (`src/i18n/`)
+- **Język interfejsu vs język generowanych plików**:
+  - Interfejs edytora działa domyślnie po polsku (`pl`), natomiast **wszystkie generowane pliki konfiguracyjne `.json` oraz techniczne klucze schematów OpenCode pozostają wyłącznie po angielsku** (`primary`, `subagent`, `allow`, `ask`, `deny`, `description`, nazwy pól JSON Schema).
+- **Gotowość na `EN` oraz kolejne pakiety językowe**:
+  - Centralny kontekst `I18nProvider` + hook `useI18n()` ze słownikiem typowanym przez `TranslationKey` (kompilator TypeScript wykrywa brakujące klucze w nowych językach).
+  - Obsługa trybu `auto` — automatyczne wykrywanie języka przeglądarki (`navigator.languages` / `navigator.language`) z bezpiecznym fallbackiem do `pl`, dopóki nie zostanie zarejestrowany pakiet `en` lub inny docelowy język.
+  - Przechowywanie preferencji języka (`'auto' | 'pl' | ...`) jednocześnie w `localStorage` (`kuznia_opencode_locale_v1`) oraz w `opencode-forge/forge-config.json` (`editor.locale`).
+- **Dalsze kroki rozwojowe i18n**:
+  - Uzupełnienie słownika `src/i18n/locales/en.ts` oraz rejestracja w `REGISTERED_LOCALES`.
+  - Przełącznik języka w menu **Styl / Ustawienia** (`Auto (przeglądarka)` / `Polski` / `English`).
+  - Pełna migracja wszystkich pozostałych paneli modalnych i kart płótna z literałów na klucze `t(...)` zgodnie z planem w `docs/i18n-plan.md`.
+
+### B. Odporny odczyt `forge-config.json` przy imporcie starszych środowisk `.opencode`
+- **Zasada tolerancyjnego parsera (*best-effort*)**:
+  - **Brak `forge-config.json`** w importowanym folderze: import agentów/skilli przebiega normalnie z układem domyślnym, a użytkownik otrzymuje krótki komunikat informacyjny.
+  - **Starsza wersja schematu lub brak części pól**: edytor wczytuje wyłącznie poprawne, rozpoznane pola (`theme`, `avatarStyle`, `workspaceMode`, `snapEnabled`, `locale`, `teamName`, `layout.agents`, `layout.skills`), ignorując nieznane lub niekompletne zapisy bez blokowania importu.
+  - **Błąd składni JSON**: uszkodzony plik `forge-config.json` jest bezpiecznie pomijany z krótkim ostrzeżeniem, bez przerywania odczytu agentów z `agents/*.md` lub `opencode.json`.
+
+
 
 

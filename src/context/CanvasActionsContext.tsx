@@ -6,6 +6,7 @@ import type {
   OpenCodeSkillData,
   PermissionEffect,
 } from '../types/schema';
+import type { EdgeRouteHint } from '../utils/edgeRouting';
 
 export interface ProjectSkillOption {
   nodeId: string;
@@ -18,6 +19,7 @@ export interface CanvasActionsContextValue {
   teamName: string;
   activeAvatarStyle: AvatarStyleFilter;
   availableSkills: ProjectSkillOption[];
+  edgeRoutes: Record<string, EdgeRouteHint>;
   updateCardData: (
     cardId: string,
     updater: (prev: OpenCodeAgentData) => OpenCodeAgentData
@@ -36,6 +38,7 @@ export interface CanvasActionsContextValue {
   updateEdgeEffect: (edgeId: string, effect: PermissionEffect) => void;
   deleteEdge: (edgeId: string) => void;
   openPromptModal: (nodeId: string) => void;
+  openSkillModal: (skillId: string) => void;
 }
 
 const CanvasActionsContext = createContext<CanvasActionsContextValue | null>(null);

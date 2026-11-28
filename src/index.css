@@ -42,10 +42,18 @@
   --accent-agent-soft: rgba(0, 255, 65, 0.12);
   --accent-subagent: #2ceaa3;
   --accent-subagent-soft: rgba(44, 234, 163, 0.12);
+  --accent-skill: #00e5ff;
+  --accent-skill-soft: rgba(0, 229, 255, 0.12);
+  --accent-config: #f3e600;
+  --accent-config-soft: rgba(243, 230, 0, 0.12);
+  --tree-active-agent-bg: #0b1910;
+  --tree-active-skill-bg: #08181d;
+  --tree-active-config-bg: #171708;
 
   --status-allow: #00ff41;
   --status-ask: #f3e600;
   --status-deny: #ff3355;
+  --edge-neutral: #7d8982;
 
   --glow-agent: 0 0 18px rgba(0, 255, 65, 0.16);
   --glow-subagent: 0 0 18px rgba(44, 234, 163, 0.16);
@@ -79,10 +87,18 @@
   --accent-agent-soft: rgba(255, 176, 0, 0.13);
   --accent-subagent: #38bdf8;
   --accent-subagent-soft: rgba(56, 189, 248, 0.13);
+  --accent-skill: #34d399;
+  --accent-skill-soft: rgba(52, 211, 153, 0.13);
+  --accent-config: #c084fc;
+  --accent-config-soft: rgba(192, 132, 252, 0.14);
+  --tree-active-agent-bg: #1b1409;
+  --tree-active-skill-bg: #0a1b16;
+  --tree-active-config-bg: #181122;
 
   --status-allow: #34d399;
   --status-ask: #ffb000;
   --status-deny: #ff4757;
+  --edge-neutral: #8c857b;
 
   --glow-agent: 0 0 18px rgba(255, 176, 0, 0.16);
   --glow-subagent: 0 0 18px rgba(56, 189, 248, 0.16);
@@ -113,13 +129,21 @@
   --accent-primary: #2563eb;
   --accent-primary-fg: #ffffff;
   --accent-agent: #2563eb;
-  --accent-agent-soft: rgba(37, 99, 235, 0.1);
+  --accent-agent-soft: rgba(37, 99, 235, 0.11);
   --accent-subagent: #0d9488;
   --accent-subagent-soft: rgba(13, 148, 136, 0.1);
+  --accent-skill: #15803d;
+  --accent-skill-soft: rgba(21, 128, 61, 0.12);
+  --accent-config: #b45309;
+  --accent-config-soft: rgba(180, 83, 9, 0.12);
+  --tree-active-agent-bg: #eceff5;
+  --tree-active-skill-bg: #ebf3ed;
+  --tree-active-config-bg: #f5f0e8;
 
   --status-allow: #059669;
   --status-ask: #d97706;
   --status-deny: #dc2626;
+  --edge-neutral: #64748b;
 
   --glow-agent: 0 0 0 1px rgba(37, 99, 235, 0.25);
   --glow-subagent: 0 0 0 1px rgba(13, 148, 136, 0.25);
@@ -177,6 +201,10 @@ body,
 
 .react-flow__nodes {
   z-index: 3 !important;
+}
+
+.react-flow__edgelabel-renderer {
+  z-index: 4 !important;
 }
 
 .react-flow__controls {

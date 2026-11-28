@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   EdgeLabelRenderer,
-  getBezierPath,
+  getSmoothStepPath,
   type EdgeProps,
 } from '@xyflow/react';
 import { Trash2, X } from 'lucide-react';
@@ -22,24 +22,47 @@ export function DependencyEdge({
   data,
   selected,
 }: EdgeProps<DelegationFlowEdge>) {
-  const { updateEdgeEffect, deleteEdge } = useCanvasActions();
+  const { edgeRoutes, updateEdgeEffect, deleteEdge } = useCanvasActions();
   const [menuOpen, setMenuOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
 
   const effect: PermissionEffect = data?.effect ?? 'allow';
+  const route = edgeRoutes[id];
+  const verticalGap = targetY - sourceY;
 
-  const [edgePath, labelX, labelY] = getBezierPath({
+  let resolvedCenterY = route?.centerY;
+  let resolvedOffset = route?.offset ?? 24;
+
+  if (resolvedCenterY !== undefined && verticalGap >= 28) {
+    resolvedCenterY = Math.max(
+      sourceY + 12,
+      Math.min(targetY - 12, resolvedCenterY)
+    );
+    resolvedOffset = Math.min(
+      resolvedOffset,
+      Math.max(8, Math.floor(verticalGap / 2) - 2)
+    );
+  } else if (verticalGap < 28) {
+    resolvedCenterY = undefined;
+  }
+
+  const [edgePath, labelX, labelY] = getSmoothStepPath({
     sourceX,
     sourceY,
     sourcePosition,
     targetX,
     targetY,
     targetPosition,
+    borderRadius: 12,
+    centerY: resolvedCenterY,
+    centerX: verticalGap < 28 ? route?.centerX : undefined,
+    offset: resolvedOffset,
   });
 
-  const strokeColor = selected
-    ? 'var(--accent-primary)'
-    : effect === 'allow'
+  const lineColor = route?.targetColor ?? 'var(--edge-neutral)';
+
+  const effectColor =
+    effect === 'allow'
       ? 'var(--status-allow)'
       : effect === 'ask'
         ? 'var(--status-ask)'
@@ -57,11 +80,11 @@ export function DependencyEdge({
         <path
           d={edgePath}
           fill="none"
-          stroke={strokeColor}
-          strokeWidth={selected || isHovered ? 2.5 : 1.75}
+          stroke={lineColor}
+          strokeWidth={selected || isHovered ? 3 : 2}
           strokeDasharray={effect === 'deny' ? '5 4' : undefined}
           style={{
-            opacity: selected || isHovered ? 1 : 0.85,
+            opacity: selected || isHovered ? 1 : 0.9,
             transition: 'stroke 150ms ease, stroke-width 150ms ease, opacity 150ms ease',
           }}
         />
@@ -80,6 +103,7 @@ export function DependencyEdge({
             position: 'absolute',
             transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
             pointerEvents: 'all',
+            zIndex: menuOpen ? 50 : isHovered || selected ? 20 : 10,
           }}
           className="nodrag nopan"
           onMouseEnter={() => setIsHovered(true)}
@@ -89,14 +113,21 @@ export function DependencyEdge({
             <button
               type="button"
               onClick={() => setMenuOpen((prev) => !prev)}
-              className="rounded-[2px] border bg-[var(--surface-primary)] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide shadow-md transition-colors hover:bg-[var(--surface-hover)] cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-[2px] border bg-[var(--surface-primary)] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide shadow-md transition-colors hover:bg-[var(--surface-hover)] cursor-pointer whitespace-nowrap"
               style={{
-                borderColor: strokeColor,
-                color: strokeColor,
+                borderColor: selected ? lineColor : effectColor,
+                color: effectColor,
               }}
               title="Kliknij, aby zmienić regułę permission.task (allow / ask / deny)"
             >
-              task: {effect}
+              {route?.targetColor && (
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 shrink-0 rounded-[1px]"
+                  style={{ backgroundColor: route.targetColor }}
+                />
+              )}
+              <span>task: {effect}</span>
             </button>
 
             {showQuickDelete && (

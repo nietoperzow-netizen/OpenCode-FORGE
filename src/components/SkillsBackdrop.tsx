@@ -35,7 +35,7 @@ export function SkillsBackdrop({ skillCount }: SkillsBackdropProps) {
               className="font-bold tracking-wider uppercase"
               style={{
                 fontFamily: 'var(--font-display)',
-                color: 'var(--accent-primary)',
+                color: 'var(--accent-skill)',
               }}
             >
               Skille
@@ -44,7 +44,7 @@ export function SkillsBackdrop({ skillCount }: SkillsBackdropProps) {
             <span className="text-[11px] text-[var(--text-secondary)]">
               skills/&lt;nazwa&gt;/SKILL.md
             </span>
-            <span className="text-[var(--text-muted)]">·</span>
+            <span className="text-[11px] text-[var(--text-muted)]">·</span>
             <span className="tabular-nums text-[11px] text-[var(--text-muted)]">
               {skillCount}
             </span>
@@ -53,7 +53,7 @@ export function SkillsBackdrop({ skillCount }: SkillsBackdropProps) {
           <button
             type="button"
             onClick={addSkillCard}
-            className="pointer-events-auto inline-flex items-center gap-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-inset)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] cursor-pointer"
+            className="pointer-events-auto inline-flex items-center gap-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-inset)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-skill)] hover:text-[var(--accent-skill)] cursor-pointer"
           >
             <Plus className="h-3 w-3" />
             <span>Dodaj skill</span>

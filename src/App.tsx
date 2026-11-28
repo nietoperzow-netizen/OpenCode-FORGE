@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import JSZip from 'jszip';
 import {
   Background,
@@ -17,6 +17,7 @@ import {
   type OnNodeDrag,
   type OnNodesChange,
 } from '@xyflow/react';
+import { AlignmentGuides } from './components/AlignmentGuides';
 import { DependencyEdge } from './components/DependencyEdge';
 import {
   EnvironmentTreePanel,
@@ -25,9 +26,11 @@ import {
 import { FolderExplorerDrawer } from './components/FolderExplorerDrawer';
 import { HelpManualModal } from './components/HelpManualModal';
 import { JsonDrawer } from './components/JsonDrawer';
+import { OpencodeJsonBackdrop } from './components/OpencodeJsonBackdrop';
 import { PromptEditorModal } from './components/PromptEditorModal';
 import { RpgCardNode } from './components/RpgCardNode';
 import { SkillCardNode } from './components/SkillCardNode';
+import { SkillEditorModal } from './components/SkillEditorModal';
 import { SkillsBackdrop } from './components/SkillsBackdrop';
 import { TopToolbar } from './components/TopToolbar';
 import { ZoneBackdrop } from './components/ZoneBackdrop';
@@ -36,6 +39,16 @@ import {
   type ProjectSkillOption,
 } from './context/CanvasActionsContext';
 import type { AvatarStyleFilter } from './data/avatarLibrary';
+import { I18nProvider, useI18n } from './i18n';
+import {
+  FORGE_CONFIG_DIR,
+  FORGE_CONFIG_SCHEMA_STRING,
+  FORGE_README_STRING,
+  applyResilientAgentLayout,
+  parseForgeConfigResilient,
+  serializeForgeConfigJson,
+  type ForgeConfigLoadStatus,
+} from './schema/forgeConfig';
 import {
   OPENCODE_BASE_JSON_STRING,
   OPENCODE_PACKAGE_JSON_STRING,
@@ -67,10 +80,18 @@ import type {
   WorkspaceMode,
 } from './types/schema';
 import { writeTeamFilesToPickedDirectory } from './utils/folderReader';
+import { computeEdgeRoutingMap } from './utils/edgeRouting';
+import {
+  SNAP_CARD_GAP,
+  SNAP_GRID_SIZE,
+  computeSnapAndGuides,
+  type AlignmentGuide,
+} from './utils/snapAlignment';
 
 const WORKSPACE_STORAGE_KEY = 'kuznia_opencode_workspace_v2';
 const THEME_STORAGE_KEY = 'kuznia_opencode_theme_v2';
 const AVATAR_STYLE_STORAGE_KEY = 'kuznia_opencode_avatar_style_v1';
+const SNAP_STORAGE_KEY = 'kuznia_opencode_snap_v1';
 
 type CanvasNode = OpenCodeFlowNode | OpenCodeSkillFlowNode;
 
@@ -98,6 +119,7 @@ interface PersistedWorkspace {
 
 function StudioWorkspace() {
   const { fitView, setCenter } = useReactFlow<CanvasNode, DelegationFlowEdge>();
+  const { localePreference, setLocalePreference, t } = useI18n();
 
   const [activeTheme, setActiveTheme] = useState<ThemeId>(() => {
     try {
@@ -162,6 +184,19 @@ function StudioWorkspace() {
   const [skillNodes, setSkillNodes, onSkillNodesChange] =
     useNodesState<OpenCodeSkillFlowNode>(initialWorkspace.skills);
 
+  const [snapEnabled, setSnapEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(SNAP_STORAGE_KEY);
+      if (saved === 'false') return false;
+      if (saved === 'true') return true;
+    } catch {
+      // ignore storage read error
+    }
+    return true;
+  });
+
+  const [alignmentGuides, setAlignmentGuides] = useState<AlignmentGuide[]>([]);
+
   const [isOutputDrawerOpen, setIsOutputDrawerOpen] = useState(false);
   const [isTreePanelOpen, setIsTreePanelOpen] = useState(false);
   const [selectedEnvFile, setSelectedEnvFile] = useState<SelectedEnvironmentFile>(() =>
@@ -169,12 +204,12 @@ function StudioWorkspace() {
       ? { kind: 'agent_md', nodeId: initialWorkspace.nodes[0].id }
       : { kind: 'opencode_json' }
   );
+  const [envSelectionSeq, setEnvSelectionSeq] = useState(0);
   const [isFolderDrawerOpen, setIsFolderDrawerOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [promptModalNodeId, setPromptModalNodeId] = useState<string | null>(null);
+  const [skillModalNodeId, setSkillModalNodeId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
-
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const showToast = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => {
     const id = Date.now();
@@ -200,6 +235,14 @@ function StudioWorkspace() {
       // ignore
     }
   }, [activeAvatarStyle]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SNAP_STORAGE_KEY, String(snapEnabled));
+    } catch {
+      // ignore
+    }
+  }, [snapEnabled]);
 
   // Zapis stanu sesji (wraz ze współrzędnymi obu warstw) wyłącznie w localStorage przeglądarki
   useEffect(() => {
@@ -239,6 +282,32 @@ function StudioWorkspace() {
     [skillNodes]
   );
 
+  // Konfiguracja własna edytora (.opencode/opencode-forge/forge-config.json)
+  const forgeConfigString = useMemo(
+    () =>
+      serializeForgeConfigJson({
+        theme: activeTheme,
+        avatarStyle: activeAvatarStyle,
+        workspaceMode,
+        snapEnabled,
+        snapGap: SNAP_CARD_GAP,
+        teamName,
+        locale: localePreference,
+        agentNodes: nodes,
+        skillNodes,
+      }),
+    [
+      activeTheme,
+      activeAvatarStyle,
+      workspaceMode,
+      snapEnabled,
+      teamName,
+      localePreference,
+      nodes,
+      skillNodes,
+    ]
+  );
+
   const availableSkills = useMemo<ProjectSkillOption[]>(() => {
     const seen = new Set<string>();
     const list: ProjectSkillOption[] = [];
@@ -275,36 +344,47 @@ function StudioWorkspace() {
   }, [selectedEnvFile, nodes]);
 
   const selectedMdNode = useMemo(() => {
-    if (selectedEnvFile.kind !== 'agent_md') return null;
-    return nodes.find((n) => n.id === selectedEnvFile.nodeId) ?? nodes[0] ?? null;
-  }, [selectedEnvFile, nodes]);
+    if (workspaceMode !== 'agents' || selectedEnvFile.kind !== 'agent_md') return null;
+    return nodes.find((n) => n.id === selectedEnvFile.nodeId) ?? null;
+  }, [workspaceMode, selectedEnvFile, nodes]);
 
   const selectedSkillNode = useMemo(() => {
-    if (selectedEnvFile.kind === 'skill_md') {
-      return (
-        skillNodes.find((s) => s.id === selectedEnvFile.skillId) ??
-        skillNodes[0] ??
-        null
-      );
-    }
-    if (workspaceMode === 'skills') {
-      return skillNodes[0] ?? null;
-    }
-    return null;
-  }, [selectedEnvFile, skillNodes, workspaceMode]);
+    if (workspaceMode !== 'skills' || selectedEnvFile.kind !== 'skill_md') return null;
+    return skillNodes.find((s) => s.id === selectedEnvFile.skillId) ?? null;
+  }, [workspaceMode, selectedEnvFile, skillNodes]);
 
   const promptModalNode = useMemo(
     () => (promptModalNodeId ? nodes.find((n) => n.id === promptModalNodeId) ?? null : null),
     [nodes, promptModalNodeId]
   );
 
+  const skillModalNode = useMemo(
+    () =>
+      skillModalNodeId ? skillNodes.find((s) => s.id === skillModalNodeId) ?? null : null,
+    [skillNodes, skillModalNodeId]
+  );
+
   const handleChangeWorkspaceMode = useCallback(
     (nextMode: WorkspaceMode) => {
       if (nextMode === workspaceMode) return;
+      setAlignmentGuides([]);
       setWorkspaceMode(nextMode);
 
+      const isForgeOrPackage =
+        selectedEnvFile.kind === 'package_json' ||
+        selectedEnvFile.kind === 'forge_config' ||
+        selectedEnvFile.kind === 'forge_schema' ||
+        selectedEnvFile.kind === 'forge_readme';
+
+      if (nextMode === 'config') {
+        if (!isForgeOrPackage) {
+          setSelectedEnvFile({ kind: 'opencode_json' });
+        }
+        return;
+      }
+
       if (nextMode === 'skills') {
-        if (selectedEnvFile.kind !== 'opencode_json' && selectedEnvFile.kind !== 'package_json') {
+        if (!isForgeOrPackage) {
           setSelectedEnvFile(
             skillNodes[0]
               ? { kind: 'skill_md', skillId: skillNodes[0].id }
@@ -312,7 +392,7 @@ function StudioWorkspace() {
           );
         }
       } else {
-        if (selectedEnvFile.kind !== 'opencode_json' && selectedEnvFile.kind !== 'package_json') {
+        if (!isForgeOrPackage) {
           setSelectedEnvFile(
             nodes[0]
               ? { kind: 'agent_md', nodeId: nodes[0].id }
@@ -331,7 +411,14 @@ function StudioWorkspace() {
   const handleSelectEnvFile = useCallback(
     (file: SelectedEnvironmentFile) => {
       setSelectedEnvFile(file);
+      setEnvSelectionSeq((seq) => seq + 1);
+
       if (file.kind === 'agent_md') {
+        const switchingWorkspace = workspaceMode !== 'agents';
+        if (switchingWorkspace) {
+          setAlignmentGuides([]);
+          setWorkspaceMode('agents');
+        }
         setNodes((nds) =>
           nds.map((n) =>
             n.id === file.nodeId
@@ -343,7 +430,17 @@ function StudioWorkspace() {
                 : n
           )
         );
+        if (switchingWorkspace) {
+          requestAnimationFrame(() => {
+            fitView({ padding: 0.3, duration: 240 });
+          });
+        }
       } else if (file.kind === 'skill_md') {
+        const switchingWorkspace = workspaceMode !== 'skills';
+        if (switchingWorkspace) {
+          setAlignmentGuides([]);
+          setWorkspaceMode('skills');
+        }
         setSkillNodes((sks) =>
           sks.map((s) =>
             s.id === file.skillId
@@ -355,9 +452,19 @@ function StudioWorkspace() {
                 : s
           )
         );
+        if (switchingWorkspace) {
+          requestAnimationFrame(() => {
+            fitView({ padding: 0.3, duration: 240 });
+          });
+        }
+      } else if (file.kind === 'opencode_json') {
+        if (workspaceMode !== 'config') {
+          setAlignmentGuides([]);
+          setWorkspaceMode('config');
+        }
       }
     },
-    [setNodes, setSkillNodes]
+    [workspaceMode, setNodes, setSkillNodes, fitView]
   );
 
   const handleFocusNode = useCallback(
@@ -688,9 +795,55 @@ function StudioWorkspace() {
     [setEdges]
   );
 
+  const activeCanvasNodes: CanvasNode[] = useMemo(
+    () =>
+      workspaceMode === 'skills'
+        ? skillNodes
+        : workspaceMode === 'agents'
+          ? nodes
+          : [],
+    [workspaceMode, skillNodes, nodes]
+  );
+  const activeCanvasEdges = workspaceMode === 'agents' ? edges : [];
+
+  const handleNodeDrag = useCallback<OnNodeDrag<CanvasNode>>(
+    (_event, draggedNode) => {
+      if (!snapEnabled) {
+        if (alignmentGuides.length > 0) {
+          setAlignmentGuides([]);
+        }
+        return;
+      }
+
+      const { position, guides } = computeSnapAndGuides(
+        draggedNode,
+        activeCanvasNodes,
+        snapEnabled
+      );
+      setAlignmentGuides(guides);
+
+      if (
+        position.x !== draggedNode.position.x ||
+        position.y !== draggedNode.position.y
+      ) {
+        if (draggedNode.type === 'opencodeSkill') {
+          setSkillNodes((sks) =>
+            sks.map((s) => (s.id === draggedNode.id ? { ...s, position } : s))
+          );
+        } else {
+          setNodes((nds) =>
+            nds.map((n) => (n.id === draggedNode.id ? { ...n, position } : n))
+          );
+        }
+      }
+    },
+    [snapEnabled, alignmentGuides.length, activeCanvasNodes, setNodes, setSkillNodes]
+  );
+
   // Przeciągnięcie karty przez poziomą linię podziału Y = 0 automatycznie zmienia mode (primary <-> subagent)
   const handleNodeDragStop = useCallback<OnNodeDrag<CanvasNode>>(
     (_event, draggedNode) => {
+      setAlignmentGuides([]);
       if (draggedNode.type === 'opencodeSkill') return;
 
       const agentNode = draggedNode as OpenCodeFlowNode;
@@ -724,66 +877,235 @@ function StudioWorkspace() {
     [setNodes, showToast]
   );
 
+  const applyParsedForgeConfig = useCallback(
+    (
+      rawForgeConfig: string,
+      importedNodes: OpenCodeFlowNode[],
+      effectiveTeamName: string
+    ): {
+      nodes: OpenCodeFlowNode[];
+      status: ForgeConfigLoadStatus;
+      suffixNotice: string;
+    } => {
+      const parsedCfg = parseForgeConfigResilient(rawForgeConfig);
+      const { data, status } = parsedCfg;
+
+      if (data.theme) setActiveTheme(data.theme);
+      if (data.avatarStyle) setActiveAvatarStyle(data.avatarStyle);
+      if (typeof data.snapEnabled === 'boolean') setSnapEnabled(data.snapEnabled);
+      if (data.locale) setLocalePreference(data.locale);
+      if (data.workspaceMode) setWorkspaceMode(data.workspaceMode);
+
+      if (Object.keys(data.skillsLayout).length > 0) {
+        setSkillNodes((prevSkills) =>
+          prevSkills.map((skill) => {
+            const slug = sanitizeSlug(skill.data.skillKey, skill.id);
+            const pos = data.skillsLayout[slug] ?? data.skillsLayout[skill.id];
+            return pos ? { ...skill, position: { x: pos.x, y: pos.y } } : skill;
+          })
+        );
+      }
+
+      const layoutApplied = applyResilientAgentLayout(
+        importedNodes,
+        data.agentsLayout,
+        effectiveTeamName
+      );
+
+      const suffixMap: Record<ForgeConfigLoadStatus, string> = {
+        ok: t('import.forgeConfig.suffix.ok'),
+        partial: t('import.forgeConfig.suffix.partial'),
+        missing: t('import.forgeConfig.suffix.missing'),
+        invalid_json: t('import.forgeConfig.suffix.invalid'),
+        empty_or_unrecognized: t('import.forgeConfig.suffix.empty'),
+      };
+
+      return {
+        nodes: layoutApplied.nodes,
+        status,
+        suffixNotice: suffixMap[status],
+      };
+    },
+    [setLocalePreference, setSkillNodes, t]
+  );
+
   const handleLoadJsonString = useCallback(
     (
       rawText: string,
-      sourceLabel?: string
-    ): { ok: true } | { ok: false; error: string } => {
-      const result = parseOpenCodeJson(rawText, activeAvatarStyle);
+      sourceLabel?: string,
+      rawForgeConfig?: string | null
+    ): { ok: true; notice?: string } | { ok: false; error: string } => {
+      const preParsedCfg =
+        typeof rawForgeConfig === 'string'
+          ? parseForgeConfigResilient(rawForgeConfig)
+          : null;
+      const avatarStyleForImport =
+        preParsedCfg?.data.avatarStyle ?? activeAvatarStyle;
+
+      const result = parseOpenCodeJson(rawText, avatarStyleForImport);
       if (!result.ok) {
         showToast(result.error, 'error');
         return { ok: false, error: result.error };
       }
 
-      setNodes(result.nodes);
-      setEdges(result.edges);
-      if (result.teamName !== undefined) {
-        setTeamName(sanitizeTeamPath(result.teamName));
+      const nextTeamName =
+        result.teamName !== undefined
+          ? sanitizeTeamPath(result.teamName)
+          : preParsedCfg?.data.teamName !== undefined
+            ? preParsedCfg.data.teamName
+            : teamName;
+      if (result.teamName !== undefined || preParsedCfg?.data.teamName !== undefined) {
+        setTeamName(nextTeamName);
       }
+
+      let finalNodes = result.nodes;
+      let notice: string | undefined;
+      let toastTone: ToastMessage['tone'] = 'success';
+
+      if (rawForgeConfig !== undefined) {
+        if (rawForgeConfig === null) {
+          notice = t('import.forgeConfig.suffix.missing');
+          toastTone = 'info';
+        } else {
+          const applied = applyParsedForgeConfig(
+            rawForgeConfig,
+            result.nodes,
+            nextTeamName
+          );
+          finalNodes = applied.nodes;
+          notice = applied.suffixNotice;
+          toastTone = applied.status === 'ok' ? 'success' : 'info';
+        }
+      }
+
+      setNodes(finalNodes);
+      setEdges(result.edges);
 
       requestAnimationFrame(() => {
         fitView({ padding: 0.25, duration: 260 });
       });
 
-      showToast(
-        sourceLabel
-          ? `Wczytano opencode.json z ${sourceLabel} (${result.nodes.length} kart).`
-          : `Załadowano konfigurację (${result.nodes.length} kart).`,
-        'success'
-      );
-      return { ok: true };
+      const baseMsg = sourceLabel
+        ? t('import.loadedJson', { source: sourceLabel, count: finalNodes.length })
+        : t('import.loadedJsonInline', { count: finalNodes.length });
+
+      showToast(notice ? `${baseMsg} ${notice}` : baseMsg, toastTone);
+      return { ok: true, notice };
     },
-    [setNodes, setEdges, fitView, showToast, activeAvatarStyle]
+    [
+      activeAvatarStyle,
+      teamName,
+      setNodes,
+      setEdges,
+      fitView,
+      showToast,
+      applyParsedForgeConfig,
+      t,
+    ]
   );
 
   const handleLoadMarkdownTeam = useCallback(
     (
       files: MarkdownFileInput[],
-      sourceLabel: string
-    ): { ok: true } | { ok: false; error: string } => {
-      const result = parseMarkdownTeamFiles(files, activeAvatarStyle);
+      sourceLabel: string,
+      rawForgeConfig?: string | null
+    ): { ok: true; notice?: string } | { ok: false; error: string } => {
+      const preParsedCfg =
+        typeof rawForgeConfig === 'string'
+          ? parseForgeConfigResilient(rawForgeConfig)
+          : null;
+      const avatarStyleForImport =
+        preParsedCfg?.data.avatarStyle ?? activeAvatarStyle;
+
+      const result = parseMarkdownTeamFiles(files, avatarStyleForImport);
       if (!result.ok) {
         showToast(result.error, 'error');
         return { ok: false, error: result.error };
       }
 
-      setNodes(result.nodes);
-      setEdges(result.edges);
-      if (result.teamName !== undefined) {
-        setTeamName(sanitizeTeamPath(result.teamName));
+      const nextTeamName =
+        result.teamName !== undefined
+          ? sanitizeTeamPath(result.teamName)
+          : preParsedCfg?.data.teamName !== undefined
+            ? preParsedCfg.data.teamName
+            : teamName;
+      if (result.teamName !== undefined || preParsedCfg?.data.teamName !== undefined) {
+        setTeamName(nextTeamName);
       }
+
+      let finalNodes = result.nodes;
+      let notice: string | undefined;
+      let toastMessage = t('import.loadedTeam', {
+        source: sourceLabel,
+        agents: result.nodes.length,
+        edges: result.edges.length,
+      });
+      let toastTone: ToastMessage['tone'] = 'success';
+
+      if (rawForgeConfig !== undefined) {
+        if (rawForgeConfig === null) {
+          notice = t('import.forgeConfig.suffix.missing');
+          toastMessage = t('import.forgeConfig.missing', {
+            source: sourceLabel,
+            agents: result.nodes.length,
+          });
+          toastTone = 'info';
+        } else {
+          const applied = applyParsedForgeConfig(
+            rawForgeConfig,
+            result.nodes,
+            nextTeamName
+          );
+          finalNodes = applied.nodes;
+          notice = applied.suffixNotice;
+          if (applied.status === 'ok') {
+            toastMessage = t('import.forgeConfig.ok', {
+              source: sourceLabel,
+              agents: finalNodes.length,
+            });
+            toastTone = 'success';
+          } else if (applied.status === 'partial') {
+            toastMessage = t('import.forgeConfig.partial', {
+              source: sourceLabel,
+              agents: finalNodes.length,
+            });
+            toastTone = 'info';
+          } else if (applied.status === 'invalid_json') {
+            toastMessage = t('import.forgeConfig.invalid', {
+              source: sourceLabel,
+              agents: finalNodes.length,
+            });
+            toastTone = 'info';
+          } else if (applied.status === 'empty_or_unrecognized') {
+            toastMessage = t('import.forgeConfig.empty', {
+              source: sourceLabel,
+              agents: finalNodes.length,
+            });
+            toastTone = 'info';
+          }
+        }
+      }
+
+      setNodes(finalNodes);
+      setEdges(result.edges);
 
       requestAnimationFrame(() => {
         fitView({ padding: 0.25, duration: 260 });
       });
 
-      showToast(
-        `Wczytano drużynę z ${sourceLabel} (${result.nodes.length} agentów, ${result.edges.length} relacji).`,
-        'success'
-      );
-      return { ok: true };
+      showToast(toastMessage, toastTone);
+      return { ok: true, notice };
     },
-    [setNodes, setEdges, fitView, showToast, activeAvatarStyle]
+    [
+      activeAvatarStyle,
+      teamName,
+      setNodes,
+      setEdges,
+      fitView,
+      showToast,
+      applyParsedForgeConfig,
+      t,
+    ]
   );
 
   const handleExportJsonFile = useCallback(() => {
@@ -821,6 +1143,13 @@ function StudioWorkspace() {
         zip.folder('.opencode/skills');
       }
 
+      zip.file(`.opencode/${FORGE_CONFIG_DIR}/forge-config.json`, forgeConfigString);
+      zip.file(
+        `.opencode/${FORGE_CONFIG_DIR}/forge-config.schema.json`,
+        FORGE_CONFIG_SCHEMA_STRING
+      );
+      zip.file(`.opencode/${FORGE_CONFIG_DIR}/forge-readme.md`, FORGE_README_STRING);
+
       for (const emptyDir of OPENCODE_STATIC_EMPTY_DIRS) {
         zip.folder(`.opencode/${emptyDir}`);
       }
@@ -838,23 +1167,24 @@ function StudioWorkspace() {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
       showToast(
-        `Spakowano środowisko .opencode (${markdownFiles.length} agentów .md, ${skillFiles.length} plików SKILL.md, bazowy opencode.json).`,
+        `Spakowano środowisko .opencode (${markdownFiles.length} agentów .md, ${skillFiles.length} SKILL.md, opencode-forge/).`,
         'success'
       );
     } catch {
       showToast('Nie udało się wygenerować paczki ZIP.', 'error');
     }
-  }, [markdownFiles, skillFiles, teamName, showToast]);
+  }, [markdownFiles, skillFiles, forgeConfigString, teamName, showToast]);
 
   const handleSaveToDiskFolder = useCallback(async () => {
     try {
       const folderName = await writeTeamFilesToPickedDirectory(
         markdownFiles,
         OPENCODE_BASE_JSON_STRING,
-        skillFiles
+        skillFiles,
+        forgeConfigString
       );
       showToast(
-        `Zapisano środowisko ${folderName} (${markdownFiles.length} agentów .md, ${skillFiles.length} SKILL.md, bazowy opencode.json).`,
+        `Zapisano środowisko ${folderName} (${markdownFiles.length} agentów .md, ${skillFiles.length} SKILL.md, opencode-forge/).`,
         'success'
       );
     } catch (err) {
@@ -864,30 +1194,7 @@ function StudioWorkspace() {
         'error'
       );
     }
-  }, [markdownFiles, skillFiles, showToast]);
-
-  const handleFileInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    try {
-      const firstFile = files[0];
-      const lower = firstFile.name.toLowerCase();
-      if (!lower.endsWith('.json') && !lower.endsWith('.jsonc')) {
-        showToast(
-          'Import plikowy obsługuje wyłącznie pliki .json / .jsonc. Cały folder .opencode wczytasz przyciskiem Wczytaj.',
-          'error'
-        );
-        return;
-      }
-      const text = await firstFile.text();
-      handleLoadJsonString(text, firstFile.name);
-    } catch {
-      showToast('Nie udało się odczytać wybranego pliku .json.', 'error');
-    } finally {
-      e.target.value = '';
-    }
-  };
+  }, [markdownFiles, skillFiles, forgeConfigString, showToast]);
 
   const handleActiveNodesChange = useCallback<OnNodesChange<CanvasNode>>(
     (changes) => {
@@ -900,11 +1207,17 @@ function StudioWorkspace() {
     [workspaceMode, onNodesChange, onSkillNodesChange]
   );
 
+  const edgeRoutes = useMemo(
+    () => computeEdgeRoutingMap(nodes, edges),
+    [nodes, edges]
+  );
+
   const contextValue = useMemo(
     () => ({
       teamName,
       activeAvatarStyle,
       availableSkills,
+      edgeRoutes,
       updateCardData,
       duplicateCard,
       deleteCard,
@@ -917,11 +1230,13 @@ function StudioWorkspace() {
       updateEdgeEffect,
       deleteEdge,
       openPromptModal: setPromptModalNodeId,
+      openSkillModal: setSkillModalNodeId,
     }),
     [
       teamName,
       activeAvatarStyle,
       availableSkills,
+      edgeRoutes,
       updateCardData,
       duplicateCard,
       deleteCard,
@@ -936,20 +1251,9 @@ function StudioWorkspace() {
     ]
   );
 
-  const activeCanvasNodes: CanvasNode[] = workspaceMode === 'skills' ? skillNodes : nodes;
-  const activeCanvasEdges = workspaceMode === 'skills' ? [] : edges;
-
   return (
     <CanvasActionsProvider value={contextValue}>
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--canvas-bg)] text-[var(--text-primary)]">
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".json,.jsonc,application/json"
-          onChange={handleFileInputChange}
-          className="hidden"
-        />
-
         <TopToolbar
           activeTheme={activeTheme}
           onChangeTheme={setActiveTheme}
@@ -961,6 +1265,8 @@ function StudioWorkspace() {
           onChangeWorkspaceMode={handleChangeWorkspaceMode}
           agentTotalCount={nodes.length}
           skillCount={skillNodes.length}
+          snapEnabled={snapEnabled}
+          onToggleSnap={() => setSnapEnabled((prev) => !prev)}
           onFitView={() => fitView({ padding: 0.25, duration: 260 })}
           onOpenHelp={() => setIsHelpOpen(true)}
           onExportZip={handleExportZip}
@@ -975,8 +1281,9 @@ function StudioWorkspace() {
             nodes={activeCanvasNodes}
             edges={activeCanvasEdges}
             onNodesChange={handleActiveNodesChange}
-            onEdgesChange={workspaceMode === 'skills' ? undefined : onEdgesChange}
-            onConnect={workspaceMode === 'skills' ? undefined : onConnect}
+            onEdgesChange={workspaceMode === 'agents' ? onEdgesChange : undefined}
+            onConnect={workspaceMode === 'agents' ? onConnect : undefined}
+            onNodeDrag={handleNodeDrag}
             onNodeDragStop={handleNodeDragStop}
             onSelectionChange={handleCanvasSelectionChange}
             nodeTypes={nodeTypes}
@@ -985,23 +1292,27 @@ function StudioWorkspace() {
             fitViewOptions={{ padding: 0.35, maxZoom: 0.9 }}
             minZoom={0.2}
             maxZoom={1.8}
-            snapToGrid
-            snapGrid={[16, 16]}
+            snapToGrid={snapEnabled}
+            snapGrid={[SNAP_GRID_SIZE, SNAP_GRID_SIZE]}
             deleteKeyCode={['Backspace', 'Delete']}
             proOptions={{ hideAttribution: true }}
           >
             <Background
               variant={BackgroundVariant.Dots}
-              gap={24}
+              gap={SNAP_GRID_SIZE}
               size={1.25}
               color="var(--grid-dot)"
             />
 
             {workspaceMode === 'skills' ? (
               <SkillsBackdrop skillCount={skillNodes.length} />
+            ) : workspaceMode === 'config' ? (
+              <OpencodeJsonBackdrop />
             ) : (
               <ZoneBackdrop agentCount={agentCount} subagentCount={subagentCount} />
             )}
+
+            <AlignmentGuides guides={alignmentGuides} />
 
             <Controls position="bottom-left" showInteractive={false} />
 
@@ -1011,7 +1322,7 @@ function StudioWorkspace() {
               zoomable
               nodeColor={(node) => {
                 if (node.type === 'opencodeSkill') {
-                  return 'var(--accent-primary)';
+                  return 'var(--accent-skill)';
                 }
                 const cardData = node.data as OpenCodeAgentData | undefined;
                 return cardData?.mode === 'subagent'
@@ -1052,9 +1363,11 @@ function StudioWorkspace() {
             onClose={() => setIsFolderDrawerOpen(false)}
             activeAgentKey={activeAgentKey}
             onSelectAgentKeyFromDisk={handleSelectAgentKeyFromDisk}
-            onLoadJsonFromDisk={(raw, fileName) => handleLoadJsonString(raw, fileName)}
-            onLoadMarkdownTeamFromDisk={(files, label) =>
-              handleLoadMarkdownTeam(files, label)
+            onLoadJsonFromDisk={(raw, fileName, rawForgeConfig) =>
+              handleLoadJsonString(raw, fileName, rawForgeConfig)
+            }
+            onLoadMarkdownTeamFromDisk={(files, label, rawForgeConfig) =>
+              handleLoadMarkdownTeam(files, label, rawForgeConfig)
             }
           />
 
@@ -1078,12 +1391,14 @@ function StudioWorkspace() {
             workspaceMode={workspaceMode}
             baseJsonString={OPENCODE_BASE_JSON_STRING}
             fullJsonString={jsonString}
+            forgeConfigString={forgeConfigString}
             markdownFiles={markdownFiles}
             skillFiles={skillFiles}
             agentCount={agentCount}
             subagentCount={subagentCount}
             connectionCount={edges.length}
             selectedFile={selectedEnvFile}
+            selectedFileSeq={envSelectionSeq}
             onSelectFile={handleSelectEnvFile}
             onFocusNode={handleFocusNode}
             isTreePanelOpen={isTreePanelOpen}
@@ -1091,7 +1406,6 @@ function StudioWorkspace() {
             onExportJsonFile={handleExportJsonFile}
             onExportZip={handleExportZip}
             onSaveToDiskFolder={handleSaveToDiskFolder}
-            onImportFile={() => fileInputRef.current?.click()}
             onLoadPastedJson={(raw) => handleLoadJsonString(raw)}
             selectedNodeId={selectedMdNode?.id ?? null}
             selectedNodePrompt={selectedMdNode?.data.prompt ?? null}
@@ -1104,6 +1418,7 @@ function StudioWorkspace() {
             onChangeSkillContent={(skillId, nextContent) =>
               updateSkillData(skillId, (prev) => ({ ...prev, content: nextContent }))
             }
+            onOpenSkillModal={setSkillModalNodeId}
           />
 
           <HelpManualModal
@@ -1115,6 +1430,11 @@ function StudioWorkspace() {
             node={promptModalNode}
             onClose={() => setPromptModalNodeId(null)}
           />
+
+          <SkillEditorModal
+            skill={skillModalNode}
+            onClose={() => setSkillModalNodeId(null)}
+          />
         </main>
       </div>
     </CanvasActionsProvider>
@@ -1123,8 +1443,10 @@ function StudioWorkspace() {
 
 export default function App() {
   return (
-    <ReactFlowProvider>
-      <StudioWorkspace />
-    </ReactFlowProvider>
+    <I18nProvider>
+      <ReactFlowProvider>
+        <StudioWorkspace />
+      </ReactFlowProvider>
+    </I18nProvider>
   );
 }

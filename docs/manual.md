@@ -1,31 +1,53 @@
 # Podręcznik użytkownika — OPENCODE FORGE *(v0.9.0)*
 
+## Spis treści
+
+1. [Do czego służy ten wizualny edytor?](#1-do-czego-służy-ten-wizualny-edytor)
+2. [Budowa przestrzeni roboczej (Płótna, strefy i Snap)](#2-budowa-przestrzeni-roboczej-płótna-strefy-i-snap)
+3. [Z czego składa się karta agenta?](#3-z-czego-składa-się-karta-agenta)
+4. [Przestrzeń Skille (skills/<nazwa>/SKILL.md)](#4-przestrzeń-skille-skillsnazwa-skillmd)
+5. [Drzewo środowiska i katalog opencode-forge/](#5-drzewo-środowiska-i-katalog-opencode-forge)
+6. [Import i eksport środowiska .opencode](#6-import-i-eksport-środowiska-opencode)
+7. [Plan rozwoju (Roadmap)](#7-plan-rozwoju-roadmap)
+
+---
+
 ## 1. Do czego służy ten wizualny edytor?
 
 **OPENCODE FORGE** (`v0.9.0`) to wizualny konfigurator drużyn agentów i subagentów AI dla narzędzia **OpenCode**, oparty na interaktywnym płótnie (canvas).
 
 Zamiast ręcznie pisać zagnieżdżone pliki konfiguracyjne i pilnować składni YAML lub JSON, możesz:
-1. Układać karty **Agentów** i **Subagentów** na poziomo podzielonej przestrzeni roboczej oraz przełączać widok płótna na osobną warstwę **Skille** (przełącznik **Agenci | Skille** na górnym pasku).
-2. Konfigurować wszystkie parametry wspierane przez dokumentację OpenCode (`mode`, `model`, `temperature`, `top_p`, `steps`, `hidden`, `disable`, `color`, `permissions`, przypisane `skills` oraz prompt systemowy).
-3. Łączyć karty liniami delegowania, które automatycznie zapisują uprawnienia wywoływania subagentów (`allow`, `ask`, `deny`).
-4. Eksportować gotową konfigurację bez duplikowania danych:
-   - **kompletne środowisko `.opencode/`** (paczka `.zip` lub bezpośredni zapis do folderu na dysku) zawierające bazowy `opencode.json` (bez powielonej sekcji agentów), `package.json`, definicje agentów w `agents/[drużyna]/<nazwa>.md`, definicje skilli w `skills/<nazwa>/SKILL.md` oraz puste foldery `commands/`, `tools/`, `plugins/` i `modes/`,
-   - **listę plików `.md`** (agentów albo `SKILL.md` skilli w zależności od aktywnego płótna, z ikoną celownika do szybkiego wycentrowania kamery) wraz z przyciskiem **Zobacz drzewo środowiska**, który wysuwa obok panel z podświetleniem aktywnie edytowanego katalogu,
-   - **pojedynczy plik `opencode.json`** (przycisk **`.json`**) — po potwierdzeniu komunikatu pobiera wyłącznie jeden plik JSON z zapisaną w nim konfiguracją agentów (bez plików `.md`).
-5. Wczytywać istniejące foldery `.opencode/` albo pojedyncze pliki `opencode.json` / `.jsonc` z konfiguracją agentów przez przycisk **Wczytaj** (otwiera panel *Import .opencode*; prezentowane w nim drzewo pokazuje statyczny obraz zasobu z dysku, a nie modyfikacje z płótna).
-6. W każdej chwili otworzyć ten podręcznik bezpośrednio w aplikacji przez przycisk **Pomoc** na górnym pasku (pomiędzy **Dopasuj** a **Wczytaj**).
+1. Przełączać się między trzema przestrzeniami płótna na górnym pasku (**`Agenci`** | **`Skille`** | **`opencode.json`**), oznaczonymi spójnym kolorem w zakładce i w panelu **Drzewo środowiska**.
+2. Układać karty **Agentów** i **Subagentów** na poziomo podzielonej przestrzeni roboczej oraz zarządzać globalną pulą **Skilli** na osobnej warstwie płótna.
+3. Korzystać z funkcji **`Snap`** (magnes obok **Dopasuj**), która przyciąga karty do siatki i wyrównuje je względem siebie z zachowaniem stałego odstępu `24px`.
+4. Łączyć karty kanciastymi liniami delegowania z zaokrąglonymi zagięciami, które automatycznie zapisują uprawnienia wywoływania subagentów (`allow`, `ask`, `deny`).
+5. Wczytywać istniejące foldery `.opencode/` lub pliki `opencode.json` / `.jsonc` przez przycisk **Wczytaj** (panel *Import .opencode*), a gotowe środowisko eksportować w panelu **Wynik .opencode**.
+6. W każdej chwili otworzyć ten podręcznik bezpośrednio w aplikacji przez przycisk **Pomoc** na górnym pasku.
 
 ---
 
-## 2. Budowa przestrzeni roboczej (Płótno i strefy)
+## 2. Budowa przestrzeni roboczej (Płótna, strefy i Snap)
 
-Całe płótno jest podzielone **w poziomie na dwie strefy**:
+### Przełącznik przestrzeni (`Agenci` | `Skille` | `opencode.json`)
+- **`Agenci`** — dwustrefowe płótno agentów i subagentów. Tylko w tym trybie w lewej części górnego paska widoczne jest pole **`drużyna:`** (prefiks podfolderu w `.opencode/agents/`).
+- **`Skille`** — osobna warstwa płótna do tworzenia kart skilli (`SKILL.md`).
+- **`opencode.json`** — dedykowana przestrzeń przygotowana pod wizualną konfigurację globalnych ustawień środowiska OpenCode.
+
+### Strefy na płótnie Agentów
+Całe płótno agentów jest podzielone **w poziomie na dwie strefy**:
 - **Górna część (`Agenci`)** — domyślnie przeznaczona dla jednostek głównych (`mode: primary` oraz `all`), z którymi użytkownik rozmawia bezpośrednio.
 - **Dolna część (`Subagenci`)** — przeznaczona dla wyspecjalizowanych jednostek pomocniczych (`mode: subagent`), wywoływanych przez agentów głównych lub przez `@wzmiankę`.
 
-Przeciągnięcie karty przez poziomą linię podziału automatycznie zmienia jej tryb pomiędzy `primary` a `subagent`. Płótno można płynnie przesuwać, powiększać i pomniejszać (scroll / kontrolki zoomu / minimapa).
+Przeciągnięcie karty przez poziomą linię podziału automatycznie zmienia jej tryb pomiędzy `primary` a `subagent`.
+
+### Przyciąganie `Snap` i prowadnice wyrównania
+Przycisk **`Snap`** (ikona magnesu na górnym pasku) włącza lub wyłącza wspomaganie precyzyjnego układu:
+- **Siatka `24px`** — karty płynnie doskakują do regularnej siatki płótna.
+- **Wyrównanie osi** — przy zbliżeniu krawędzi lub środków kart pojawiają się przerywane linie pomocnicze ułatwiające równe ustawienie w pionie i poziomie.
+- **Zachowanie stałego odstępu (`24px`)** — karty przyciągają się do krawędzi sąsiednich kart tak, aby pomiędzy nimi zawsze pozostawał równy, czytelny odstęp `24px` bez nakładania się.
 
 ### Połączenia między kartami (delegowanie `task` / `subagent`)
+Połączenia rysowane są jako **kanciaste linie ortogonalne (kąt prosty 90° z zaokrąglonym zagięciem)**:
 - Przeciągnij linię z **dolnego portu** karty Agenta do **górnego portu** karty Subagenta.
 - Kliknij etykietę na środku linii (`task: allow`), aby wybrać jeden z trzech efektów:
   - **`allow`** — Agent może wywołać Subagenta automatycznie,
@@ -58,18 +80,68 @@ Każda karta na płótnie odwzorowuje pojedynczego agenta (jeden plik `.md` lub 
 - **`disable`** *(domyślnie `false`)* — po włączeniu (`true`) całkowicie wyłącza agenta (nie zostanie załadowany ani uruchomiony; przydatne np. do wyłączania wbudowanych agentów OpenCode).
 - **`color` (`#hex`)** — opcjonalny kod koloru (np. `#FF2A85`). Wpisanie poprawnego kodu `#hex` wyróżnia górną krawędź oraz narożniki karty na płótnie i zapisuje kolor dla interfejsu TUI OpenCode.
 
-### D. Macierz uprawnień (`permissions`)
+### D. Macierz uprawnień (`permissions`) i Skille projektu
 - **Natywne narzędzia OpenCode** (`read`, `edit`, `write`, `shell`, `webfetch`, `grep`, `glob`, `list`, `skill`, `todowrite`): każde kliknięcie przełącza regułę pomiędzy `allow` → `ask` → `deny` → `—` (brak nadpisania).
 - **Własne reguły (`+ reguła`)**: pozwalają zdefiniować szczegółowe zasady w formacie OpenCode V2 (`action`, `resource`, `effect`), np. `action: shell`, `resource: "git status *"`, `effect: allow`.
 - **Skille projektu (tickmarki)**: globalna lista skilli zdefiniowanych na płótnie **Skille** dostępna na każdej karcie agenta w formie klikalnych przycisków z zaznaczeniem (tickmark).
 
-### E. Przestrzeń Skille (`skills/<nazwa>/SKILL.md`)
-- **Przełącznik `Agenci | Skille`** w górnym pasku przełącza płótno na osobną warstwę kart skilli oraz dostosowuje listę i podgląd `.md` w panelu **Wynik .opencode** i w drzewie środowiska.
-- Każda karta skilla zawiera nagłówek **`SKILL`**, identyfikator (`skills/<nazwa>/SKILL.md`), opis (`description`), listę **triggerów wywołania** oraz treść instrukcji **Markdown** zapisywaną w `SKILL.md`.
-
-### F. Prompt Markdown i własne pola
+### E. Prompt Markdown i własne pola
 - **Prompt Markdown** — treść instrukcji systemowej zapisywana poniżej linii `---` w plikach `.md` (oraz jako `prompt` w `opencode.json`). Możesz ją edytować na żywo w trzech zsynchronizowanych miejscach:
   - bezpośrednio w rozwijanym polu na karcie (z możliwością rozciągnięcia w dół),
   - w szerokim oknie modalnym stylizowanym na kartotekę agenta (ikona powiększenia obok etykiety `Prompt Markdown` oraz wewnątrz pola tekstowego),
   - w prawym panelu **Wynik .opencode** po przełączeniu widoku pliku agenta na **Edytuj prompt**.
 - **Własne pola** — sekcja pozwalająca dopisać dowolne niestandardowe klucze (`string`, `number`, `boolean`) do nagłówka YAML / obiektu JSON.
+
+---
+
+## 4. Przestrzeń Skille (`skills/<nazwa>/SKILL.md`)
+
+- Przełącznik **`Skille`** w górnym pasku przełącza płótno na osobną warstwę kart skilli oraz dostosowuje listę i podgląd `.md` w panelu **Wynik .opencode**.
+- Każda karta skilla zawiera nagłówek **`SKILL`**, identyfikator (`skills/<nazwa>/SKILL.md`), opis (`description`), listę **triggerów wywołania** oraz treść instrukcji **Markdown** zapisywaną w `SKILL.md`.
+- Instrukcję skilla można wygodnie edytować także w dużym oknie modalnym (ikona powiększenia na karcie skilla lub w nagłówku podglądu `SKILL.md` w prawym panelu).
+- Dodanie, zmiana nazwy lub usunięcie skilla na tej warstwie aktualizuje na żywo listę tickmarków na wszystkich kartach agentów.
+
+---
+
+## 5. Drzewo środowiska i katalog `opencode-forge/`
+
+Przycisk **Zobacz drzewo środowiska** w prawym panelu **Wynik .opencode** wysuwa panel ze stałą strukturą katalogu `.opencode/`:
+- `opencode.json` i `package.json`,
+- `agents/` — wygenerowane pliki `.md` agentów i subagentów,
+- `skills/` — katalogi z plikami `SKILL.md`,
+- `opencode-forge/` — dedykowany katalog metadanych edytora **OPENCODE FORGE** (oznaczony kłódką jako tylko do odczytu),
+- puste katalogi konwencji OpenCode (`commands/`, `tools/`, `plugins/`, `modes/`).
+
+Kolejność folderów w drzewie jest zawsze stała — przy przełączaniu zakładek **`Agenci` | `Skille` | `opencode.json`** przemieszcza się wyłącznie ramka i kolorowe podświetlenie aktywnie edytowanego obszaru, dopasowane do koloru wybranej zakładki. Kliknięcie pliku z innej przestrzeni na drzewie (`agents/*.md`, `skills/*/SKILL.md`, `opencode.json`) automatycznie przełącza aktywne płótno i podgląd w prawym panelu; zablokowane kłódką pliki pomocnicze (`opencode-forge/*`, `package.json`) otwierają się wyłącznie w trybie podglądu bez zmiany przestrzeni.
+
+### Bezpieczna izolacja w `.opencode/opencode-forge/`
+Silnik **OpenCode** wczytuje wyłącznie plik `opencode.json` (`.jsonc`) oraz znane katalogi konwencji (`agents/`, `skills/`, `commands/`, `tools/`, `plugins/`, `modes/`, `themes/`). Dodatkowy katalog `opencode-forge/` jest przez niego bezpiecznie pomijany (plików w tym folderze nie wolno edytować ręcznie) i zawiera:
+- `forge-config.json` — zapis bieżących ustawień edytora (motyw, styl avatarów, aktywna przestrzeń, ustawienie `Snap` oraz współrzędne kart na płótnach),
+- `forge-config.schema.json` — formalny schemat **JSON Schema** walidujący strukturę `forge-config.json`,
+- `forge-readme.md` — dokumentacja przeznaczenia katalogu i zakaz ręcznej edycji.
+
+---
+
+## 6. Import i eksport środowiska `.opencode`
+
+- **Import (`Wczytaj` na górnym pasku)** — otwiera panel *Import .opencode*, umożliwiający wskazanie całego folderu `.opencode/` z dysku lub wczytanie pojedynczego pliku `opencode.json` / `.jsonc` (prezentowane w nim drzewo pokazuje statyczny obraz zasobu z dysku).
+- **Eksport (stopka panelu `Wynik .opencode`)** — zawiera wyłącznie akcje zapisu bez powielania przycisków importu:
+  - **`Pobierz środowisko .opencode (.zip)`** — paczka zawierająca bazowy `opencode.json`, `package.json`, `agents/`, `skills/`, `opencode-forge/` oraz puste katalogi konwencji,
+  - **`.json`** — po potwierdzeniu pobiera pojedynczy plik `opencode.json` zawierający wszystkie definicje agentów w środku (bez plików `.md`),
+  - **`Zapisz do folderu`** — bezpośredni zapis pełnej struktury `.opencode/` do wskazanego katalogu na dysku (w przeglądarkach obsługujących File System Access API).
+
+---
+
+## 7. Plan rozwoju (Roadmap)
+
+Poniższe funkcje są zaplanowane na kolejne etapy rozwoju **OPENCODE FORGE**:
+
+1. **Wizualny edytor globalnego `opencode.json`** *(3. przestrzeń płótna)*
+   - Zarządzanie dostawcami modeli (providers), serwerami MCP, globalnymi uprawnieniami narzędzi i motywami TUI zsynchronizowanymi bezpośrednio z bazowym `opencode.json`.
+2. **Pełny odczyt i przywracanie konfiguracji z `opencode-forge/forge-config.json`**
+   - Automatyczne wczytywanie pozycji kart, wybranego motywu graficznego oraz preferencji edytora podczas importu folderu `.opencode/` z dysku.
+3. **Notatki na płótnie (`annotations.notes`)**
+   - Dodawanie karteczek z opisami architektury, komentarzami i legendą bezpośrednio na płótnie oraz zapisywanie ich treści i pozycji w `forge-config.json` bez zaśmiecania plików OpenCode.
+4. **Nazwane grupy i ramki zaznaczeń (`annotations.groups`)**
+   - Tworzenie wizualnych kontenerów logicznych grupujących powiązane karty agentów lub skilli pod wspólną etykietą i kolorem.
+

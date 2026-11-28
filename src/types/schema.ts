@@ -22,7 +22,7 @@ export interface CustomField {
   value: string | number | boolean;
 }
 
-export type WorkspaceMode = 'agents' | 'skills';
+export type WorkspaceMode = 'agents' | 'skills' | 'config';
 
 export interface OpenCodeAgentData extends Record<string, unknown> {
   agentKey: string;

@@ -1,0 +1,535 @@
+import type { AvatarStyleFilter } from '../data/avatarLibrary';
+import {
+  normalizeLocalePreference,
+} from '../i18n';
+import type { LocalePreference } from '../i18n/types';
+import { resolveAgentRef, sanitizeSlug, sanitizeTeamPath } from './opencodeAdapter';
+import type { ThemeId } from '../theme/palettes';
+import type {
+  OpenCodeFlowNode,
+  OpenCodeSkillFlowNode,
+  WorkspaceMode,
+} from '../types/schema';
+
+export interface ForgeNodePosition {
+  x: number;
+  y: number;
+}
+
+export interface ForgeCanvasNote {
+  id: string;
+  title: string;
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color?: string;
+}
+
+export interface ForgeCardGroup {
+  id: string;
+  label: string;
+  nodeIds: string[];
+  color?: string;
+}
+
+export interface ForgeConfigFile {
+  $schema: './forge-config.schema.json';
+  version: '1.0.0';
+  editor: {
+    theme: ThemeId;
+    avatarStyle: AvatarStyleFilter;
+    workspaceMode: WorkspaceMode;
+    snapEnabled: boolean;
+    snapGap: number;
+    teamName: string;
+    locale?: LocalePreference;
+  };
+  layout: {
+    agents: Record<string, ForgeNodePosition>;
+    skills: Record<string, ForgeNodePosition>;
+  };
+  annotations: {
+    notes: ForgeCanvasNote[];
+    groups: ForgeCardGroup[];
+  };
+}
+
+export const FORGE_CONFIG_DIR = 'opencode-forge';
+
+export const FORGE_CONFIG_SCHEMA_OBJ = {
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
+  $id: 'https://opencode-forge.local/schemas/forge-config.schema.json',
+  title: 'OPENCODE FORGE Workspace Config',
+  description:
+    'Configuration schema for OPENCODE FORGE visual editor stored in .opencode/opencode-forge/forge-config.json (ignored by OpenCode engine).',
+  type: 'object',
+  additionalProperties: false,
+  required: ['$schema', 'version', 'editor', 'layout', 'annotations'],
+  properties: {
+    $schema: {
+      type: 'string',
+      description: 'Relative path to the JSON Schema.',
+    },
+    version: {
+      type: 'string',
+      const: '1.0.0',
+    },
+    editor: {
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'theme',
+        'avatarStyle',
+        'workspaceMode',
+        'snapEnabled',
+        'snapGap',
+        'teamName',
+      ],
+      properties: {
+        theme: {
+          type: 'string',
+          enum: ['phosphor', 'amber', 'light'],
+        },
+        avatarStyle: {
+          type: 'string',
+          enum: ['all', 'cyberpunk', 'office'],
+        },
+        workspaceMode: {
+          type: 'string',
+          enum: ['agents', 'skills', 'config'],
+        },
+        snapEnabled: {
+          type: 'boolean',
+        },
+        snapGap: {
+          type: 'number',
+          minimum: 0,
+        },
+        teamName: {
+          type: 'string',
+        },
+        locale: {
+          type: 'string',
+          description: 'Optional editor UI locale preference (auto, pl, en, ...).',
+        },
+      },
+    },
+    layout: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['agents', 'skills'],
+      properties: {
+        agents: {
+          type: 'object',
+          additionalProperties: {
+            $ref: '#/$defs/point2d',
+          },
+        },
+        skills: {
+          type: 'object',
+          additionalProperties: {
+            $ref: '#/$defs/point2d',
+          },
+        },
+      },
+    },
+    annotations: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['notes', 'groups'],
+      properties: {
+        notes: {
+          type: 'array',
+          description: 'Canvas text notes (planned).',
+          items: {
+            type: 'object',
+            required: ['id', 'title', 'text', 'x', 'y', 'width', 'height'],
+            properties: {
+              id: { type: 'string' },
+              title: { type: 'string' },
+              text: { type: 'string' },
+              x: { type: 'number' },
+              y: { type: 'number' },
+              width: { type: 'number' },
+              height: { type: 'number' },
+              color: { type: 'string' },
+            },
+          },
+        },
+        groups: {
+          type: 'array',
+          description: 'Named card groups on canvas (planned).',
+          items: {
+            type: 'object',
+            required: ['id', 'label', 'nodeIds'],
+            properties: {
+              id: { type: 'string' },
+              label: { type: 'string' },
+              nodeIds: {
+                type: 'array',
+                items: { type: 'string' },
+              },
+              color: { type: 'string' },
+            },
+          },
+        },
+      },
+    },
+  },
+  $defs: {
+    point2d: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['x', 'y'],
+      properties: {
+        x: { type: 'number' },
+        y: { type: 'number' },
+      },
+    },
+  },
+} as const;
+
+export const FORGE_CONFIG_SCHEMA_STRING = JSON.stringify(
+  FORGE_CONFIG_SCHEMA_OBJ,
+  null,
+  2
+);
+
+export const FORGE_README_STRING = `# .opencode/opencode-forge/
+
+Ten katalog przechowuje metadane wizualnego edytora **OPENCODE FORGE** i **nie wpływa na działanie narzędzia OpenCode**.
+
+## Dlaczego ten folder jest bezpieczny?
+Silnik OpenCode skanuje wyłącznie plik główny \`opencode.json\` / \`opencode.jsonc\` oraz rozpoznane katalogi konwencji (\`agents/\`, \`commands/\`, \`modes/\`, \`plugins/\`, \`skills/\`, \`tools/\`, \`themes/\`).
+Dodatkowy podkatalog \`opencode-forge/\` jest podczas uruchamiania OpenCode całkowicie pomijany.
+
+## Zawartość katalogu
+- \`forge-config.json\` — zapisane ustawienia renderowania edytora (motyw, seria avatarów, aktywna przestrzeń, tryb przyciągania Snap, preferowany język interfejsu, współrzędne kart na płótnie oraz miejsce na notatki i nazwane grupy).
+- \`forge-config.schema.json\` — schemat JSON Schema definiujący poprawną strukturę pliku \`forge-config.json\`.
+- \`forge-readme.md\` — ten plik informacyjny.
+
+## Ważne: zakaz ręcznej edycji
+**Plików w katalogu \`opencode-forge/\` nie wolno edytować ręcznie.**
+Wszystkie pliki w tym folderze są generowane i zarządzane automatycznie przez aplikację **OPENCODE FORGE** oraz są w interfejsie zablokowane do odczytu — ręczna modyfikacja może spowodować niezgodność ze schematem lub utratę układu płótna przy ponownym eksporcie.
+`;
+
+export function serializeForgeConfigJson(params: {
+  theme: ThemeId;
+  avatarStyle: AvatarStyleFilter;
+  workspaceMode: WorkspaceMode;
+  snapEnabled: boolean;
+  snapGap: number;
+  teamName: string;
+  locale?: LocalePreference;
+  agentNodes: OpenCodeFlowNode[];
+  skillNodes: OpenCodeSkillFlowNode[];
+}): string {
+  const agentsLayout: Record<string, ForgeNodePosition> = {};
+  for (const node of params.agentNodes) {
+    const key = resolveAgentRef(node.data.agentKey, params.teamName);
+    agentsLayout[key] = {
+      x: Math.round(node.position.x),
+      y: Math.round(node.position.y),
+    };
+  }
+
+  const skillsLayout: Record<string, ForgeNodePosition> = {};
+  for (const skill of params.skillNodes) {
+    const key = sanitizeSlug(skill.data.skillKey, skill.id);
+    skillsLayout[key] = {
+      x: Math.round(skill.position.x),
+      y: Math.round(skill.position.y),
+    };
+  }
+
+  const config: ForgeConfigFile = {
+    $schema: './forge-config.schema.json',
+    version: '1.0.0',
+    editor: {
+      theme: params.theme,
+      avatarStyle: params.avatarStyle,
+      workspaceMode: params.workspaceMode,
+      snapEnabled: params.snapEnabled,
+      snapGap: params.snapGap,
+      teamName: params.teamName,
+      locale: params.locale ?? 'auto',
+    },
+    layout: {
+      agents: agentsLayout,
+      skills: skillsLayout,
+    },
+    annotations: {
+      notes: [],
+      groups: [],
+    },
+  };
+
+  return JSON.stringify(config, null, 2);
+}
+
+export type ForgeConfigLoadStatus =
+  | 'ok'
+  | 'partial'
+  | 'missing'
+  | 'invalid_json'
+  | 'empty_or_unrecognized';
+
+export interface ParsedForgeConfigData {
+  version?: string;
+  theme?: ThemeId;
+  avatarStyle?: AvatarStyleFilter;
+  workspaceMode?: WorkspaceMode;
+  snapEnabled?: boolean;
+  teamName?: string;
+  locale?: LocalePreference;
+  agentsLayout: Record<string, ForgeNodePosition>;
+  skillsLayout: Record<string, ForgeNodePosition>;
+}
+
+export interface ParsedForgeConfigResult {
+  status: ForgeConfigLoadStatus;
+  data: ParsedForgeConfigData;
+  appliedCount: number;
+  ignoredCount: number;
+}
+
+function isRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+function parsePositionRecord(raw: unknown): {
+  positions: Record<string, ForgeNodePosition>;
+  validCount: number;
+  invalidCount: number;
+} {
+  const positions: Record<string, ForgeNodePosition> = {};
+  let validCount = 0;
+  let invalidCount = 0;
+
+  if (!isRecord(raw)) {
+    return { positions, validCount, invalidCount };
+  }
+
+  for (const [key, val] of Object.entries(raw)) {
+    if (
+      isRecord(val) &&
+      typeof val.x === 'number' &&
+      Number.isFinite(val.x) &&
+      typeof val.y === 'number' &&
+      Number.isFinite(val.y)
+    ) {
+      positions[key] = { x: Math.round(val.x), y: Math.round(val.y) };
+      validCount += 1;
+    } else {
+      invalidCount += 1;
+    }
+  }
+
+  return { positions, validCount, invalidCount };
+}
+
+/**
+ * Odporny parser pliku `forge-config.json` (strategia best-effort).
+ * Nigdy nie rzuca wyjątku i nie blokuje importu środowiska `.opencode/`:
+ * wczytuje wyłącznie poprawne, rozpoznane pola, pomijając uszkodzone lub przestarzałe wpisy.
+ */
+export function parseForgeConfigResilient(
+  rawText: string | null | undefined
+): ParsedForgeConfigResult {
+  const emptyData: ParsedForgeConfigData = {
+    agentsLayout: {},
+    skillsLayout: {},
+  };
+
+  if (rawText === null || rawText === undefined) {
+    return { status: 'missing', data: emptyData, appliedCount: 0, ignoredCount: 0 };
+  }
+
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    return {
+      status: 'empty_or_unrecognized',
+      data: emptyData,
+      appliedCount: 0,
+      ignoredCount: 0,
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return {
+      status: 'invalid_json',
+      data: emptyData,
+      appliedCount: 0,
+      ignoredCount: 1,
+    };
+  }
+
+  if (!isRecord(parsed)) {
+    return {
+      status: 'empty_or_unrecognized',
+      data: emptyData,
+      appliedCount: 0,
+      ignoredCount: 1,
+    };
+  }
+
+  const data: ParsedForgeConfigData = {
+    agentsLayout: {},
+    skillsLayout: {},
+  };
+  let appliedCount = 0;
+  let ignoredCount = 0;
+
+  if (typeof parsed.version === 'string') {
+    data.version = parsed.version;
+    if (parsed.version !== '1.0.0') {
+      ignoredCount += 1;
+    }
+  } else {
+    ignoredCount += 1;
+  }
+
+  if (isRecord(parsed.editor)) {
+    const ed = parsed.editor;
+    if (ed.theme === 'phosphor' || ed.theme === 'amber' || ed.theme === 'light') {
+      data.theme = ed.theme;
+      appliedCount += 1;
+    } else if ('theme' in ed) {
+      ignoredCount += 1;
+    }
+
+    if (
+      ed.avatarStyle === 'all' ||
+      ed.avatarStyle === 'cyberpunk' ||
+      ed.avatarStyle === 'office'
+    ) {
+      data.avatarStyle = ed.avatarStyle;
+      appliedCount += 1;
+    } else if ('avatarStyle' in ed) {
+      ignoredCount += 1;
+    }
+
+    if (
+      ed.workspaceMode === 'agents' ||
+      ed.workspaceMode === 'skills' ||
+      ed.workspaceMode === 'config'
+    ) {
+      data.workspaceMode = ed.workspaceMode;
+      appliedCount += 1;
+    } else if ('workspaceMode' in ed) {
+      ignoredCount += 1;
+    }
+
+    if (typeof ed.snapEnabled === 'boolean') {
+      data.snapEnabled = ed.snapEnabled;
+      appliedCount += 1;
+    } else if ('snapEnabled' in ed) {
+      ignoredCount += 1;
+    }
+
+    if (typeof ed.teamName === 'string') {
+      data.teamName = sanitizeTeamPath(ed.teamName);
+      appliedCount += 1;
+    } else if ('teamName' in ed) {
+      ignoredCount += 1;
+    }
+
+    if (typeof ed.locale === 'string') {
+      data.locale = normalizeLocalePreference(ed.locale);
+      appliedCount += 1;
+    } else if ('locale' in ed) {
+      ignoredCount += 1;
+    }
+  } else {
+    ignoredCount += 1;
+  }
+
+  if (isRecord(parsed.layout)) {
+    if ('agents' in parsed.layout) {
+      if (isRecord(parsed.layout.agents)) {
+        const res = parsePositionRecord(parsed.layout.agents);
+        data.agentsLayout = res.positions;
+        appliedCount += res.validCount;
+        ignoredCount += res.invalidCount;
+      } else {
+        ignoredCount += 1;
+      }
+    }
+    if ('skills' in parsed.layout) {
+      if (isRecord(parsed.layout.skills)) {
+        const res = parsePositionRecord(parsed.layout.skills);
+        data.skillsLayout = res.positions;
+        appliedCount += res.validCount;
+        ignoredCount += res.invalidCount;
+      } else {
+        ignoredCount += 1;
+      }
+    }
+  } else if ('layout' in parsed) {
+    ignoredCount += 1;
+  } else {
+    ignoredCount += 1;
+  }
+
+  if (appliedCount === 0) {
+    return {
+      status: 'empty_or_unrecognized',
+      data,
+      appliedCount,
+      ignoredCount,
+    };
+  }
+
+  return {
+    status: ignoredCount > 0 ? 'partial' : 'ok',
+    data,
+    appliedCount,
+    ignoredCount,
+  };
+}
+
+/**
+ * Nakłada odczytane z `forge-config.json` współrzędne na wczytane karty agentów,
+ * zachowując domyślny auto-layout dla kart nieobecnych w pliku konfiguracyjnym.
+ */
+export function applyResilientAgentLayout(
+  nodes: OpenCodeFlowNode[],
+  agentsLayout: Record<string, ForgeNodePosition>,
+  teamName: string
+): { nodes: OpenCodeFlowNode[]; matchedCount: number } {
+  const entries = Object.entries(agentsLayout);
+  if (entries.length === 0) {
+    return { nodes, matchedCount: 0 };
+  }
+
+  const lowerLookup = new Map<string, ForgeNodePosition>();
+  for (const [k, pos] of entries) {
+    lowerLookup.set(k.toLowerCase(), pos);
+  }
+
+  let matchedCount = 0;
+  const nextNodes = nodes.map((node) => {
+    const fullRef = resolveAgentRef(node.data.agentKey, teamName).toLowerCase();
+    const rawKey = sanitizeSlug(node.data.agentKey, '').toLowerCase();
+    const pos =
+      agentsLayout[fullRef] ??
+      lowerLookup.get(fullRef) ??
+      (rawKey ? lowerLookup.get(rawKey) : undefined) ??
+      agentsLayout[node.id];
+
+    if (!pos) return node;
+    matchedCount += 1;
+    return {
+      ...node,
+      position: { x: pos.x, y: pos.y },
+    };
+  });
+
+  return { nodes: nextNodes, matchedCount };
+}
+
