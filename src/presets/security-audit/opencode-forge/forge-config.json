@@ -1,0 +1,64 @@
+{
+  "$schema": "./forge-config.schema.json",
+  "version": "1.0.0",
+  "editor": {
+    "theme": "amber",
+    "avatarStyle": "cyberpunk",
+    "workspaceMode": "agents",
+    "snapEnabled": true,
+    "snapGap": 24,
+    "teamName": "sec",
+    "locale": "pl"
+  },
+  "layout": {
+    "agents": {
+      "sec/auditor": { "x": -198, "y": -840 },
+      "sec/deps-scanner": { "x": -426, "y": 96 },
+      "sec/secrets-hunter": { "x": 30, "y": 96 }
+    },
+    "skills": {
+      "owasp-audit": { "x": -198, "y": -264 }
+    },
+    "config": {
+      "cfg_security_audit_base": { "x": -216, "y": -336 }
+    }
+  },
+  "configCards": [
+    {
+      "id": "cfg_security_audit_base",
+      "position": { "x": -216, "y": -336 },
+      "data": {
+        "label": "Security Audit · Read-Only",
+        "enabled": true,
+        "color": "#FFB000",
+        "schemaUrl": "https://opencode.ai/config.json",
+        "model": "anthropic/claude-opus-4-5",
+        "smallModel": "anthropic/claude-sonnet-5-5#high",
+        "defaultAgent": "sec/auditor",
+        "theme": "dracula",
+        "share": "disabled",
+        "autoupdate": "false",
+        "instructions": [],
+        "plugins": [],
+        "permissions": [
+          { "id": "sec_p1", "action": "read", "resource": "*", "effect": "allow" },
+          { "id": "sec_p2", "action": "grep", "resource": "*", "effect": "allow" },
+          { "id": "sec_p3", "action": "glob", "resource": "*", "effect": "allow" },
+          { "id": "sec_p4", "action": "list", "resource": "*", "effect": "allow" },
+          { "id": "sec_p5", "action": "edit", "resource": "*", "effect": "deny" },
+          { "id": "sec_p6", "action": "write", "resource": "*", "effect": "deny" },
+          { "id": "sec_p7", "action": "bash", "resource": "*", "effect": "ask" },
+          { "id": "sec_p8", "action": "webfetch", "resource": "*", "effect": "ask" }
+        ],
+        "mcpServers": [],
+        "providers": [],
+        "compactionAuto": null,
+        "watcherIgnore": []
+      }
+    }
+  ],
+  "annotations": {
+    "notes": [],
+    "groups": []
+  }
+}

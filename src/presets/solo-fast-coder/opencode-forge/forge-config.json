@@ -1,0 +1,54 @@
+{
+  "$schema": "./forge-config.schema.json",
+  "version": "1.0.0",
+  "editor": {
+    "theme": "phosphor",
+    "avatarStyle": "all",
+    "workspaceMode": "agents",
+    "snapEnabled": true,
+    "snapGap": 24,
+    "teamName": "",
+    "locale": "pl"
+  },
+  "layout": {
+    "agents": {
+      "coder": { "x": -198, "y": -840 },
+      "explorer": { "x": -198, "y": 96 }
+    },
+    "skills": {
+      "quick-refactor": { "x": -198, "y": -264 }
+    },
+    "config": {
+      "cfg_solo_fast_base": { "x": -216, "y": -336 }
+    }
+  },
+  "configCards": [
+    {
+      "id": "cfg_solo_fast_base",
+      "position": { "x": -216, "y": -336 },
+      "data": {
+        "label": "Solo Fast Coder · Szybki Start",
+        "enabled": true,
+        "color": "",
+        "schemaUrl": "https://opencode.ai/config.json",
+        "model": "anthropic/claude-sonnet-5-5#high",
+        "smallModel": "anthropic/claude-haiku-4-5",
+        "defaultAgent": "coder",
+        "theme": "tokyonight",
+        "share": "manual",
+        "autoupdate": "notify",
+        "instructions": [],
+        "plugins": [],
+        "permissions": [],
+        "mcpServers": [],
+        "providers": [],
+        "compactionAuto": true,
+        "watcherIgnore": []
+      }
+    }
+  ],
+  "annotations": {
+    "notes": [],
+    "groups": []
+  }
+}

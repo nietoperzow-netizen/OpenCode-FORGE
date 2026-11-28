@@ -12,20 +12,31 @@
   },
   "layout": {
     "agents": {
-      "heroes/formal-safety": { "x": 40, "y": -590 },
-      "heroes/sap-erp-hero": { "x": -620, "y": 110 },
-      "heroes/marta-rat": { "x": -180, "y": 110 },
-      "heroes/marta-moto": { "x": 260, "y": 110 },
-      "heroes/rebel-goldblond": { "x": 700, "y": 110 }
+      "heroes/formal-safety": { "x": 168, "y": -984 },
+      "heroes/sap-erp-hero": { "x": -516, "y": 96 },
+      "heroes/marta-rat": { "x": -60, "y": 96 },
+      "heroes/marta-moto": { "x": 396, "y": 96 },
+      "heroes/rebel-goldblond": { "x": 852, "y": 96 }
     },
     "skills": {
-      "protokol-formal-safety": { "x": -410, "y": -240 },
-      "sap-erp-kawa-turbo": { "x": 30, "y": -240 },
-      "tropienie-szczurow": { "x": -410, "y": 90 },
-      "moto-rebel-akcja": { "x": 30, "y": 90 }
+      "protokol-formal-safety": { "x": -888, "y": -864 },
+      "audyt-haccp-nestle": { "x": -432, "y": -864 },
+      "wlasna-firma-audytorska": { "x": 24, "y": -864 },
+      "mama-dwojki-logistyka": { "x": 480, "y": -864 },
+      "sap-erp-kawa-turbo": { "x": -888, "y": -288 },
+      "tropienie-szczurow": { "x": -432, "y": -288 },
+      "moto-rebel-akcja": { "x": 24, "y": -288 },
+      "plecaczek-idealny-moto": { "x": 480, "y": -288 },
+      "table-football-master": { "x": -888, "y": 288 },
+      "w-koncu-cos-cieplego": { "x": -432, "y": 288 },
+      "wok-and-walk": { "x": 24, "y": 288 },
+      "odwaga-i-urok-szefowej": { "x": 480, "y": 288 },
+      "slodki-usmiech": { "x": -648, "y": 864 },
+      "zasada-pitera-szef": { "x": -192, "y": 864 },
+      "zlote-serce-zespolu": { "x": 264, "y": 864 }
     },
     "config": {
-      "cfg_brave_sexy_heroes_base": { "x": -240, "y": -220 }
+      "cfg_brave_sexy_heroes_base": { "x": -216, "y": -336 }
     }
   },
   "agentAvatars": {
@@ -38,7 +49,7 @@
   "configCards": [
     {
       "id": "cfg_brave_sexy_heroes_base",
-      "position": { "x": -240, "y": -220 },
+      "position": { "x": -216, "y": -336 },
       "data": {
         "label": "Brave & Sexy Heroes · Profil Dowodzenia",
         "enabled": true,

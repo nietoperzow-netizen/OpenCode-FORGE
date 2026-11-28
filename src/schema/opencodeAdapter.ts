@@ -148,7 +148,7 @@ export function createStarterAgentNode(): OpenCodeFlowNode {
   return {
     id: 'node_starter_coder',
     type: 'opencodeAgent',
-    position: { x: -195, y: -560 },
+    position: { x: -198, y: -840 },
     data: {
       agentKey: 'coder',
       avatarId: 'agent_tactician',
@@ -178,7 +178,7 @@ export function createStarterSkillNodes(): OpenCodeSkillFlowNode[] {
     {
       id: 'skill_starter_code_review',
       type: 'opencodeSkill',
-      position: { x: -390, y: -160 },
+      position: { x: -426, y: -264 },
       data: {
         skillKey: 'code-review',
         description:
@@ -197,7 +197,7 @@ export function createStarterSkillNodes(): OpenCodeSkillFlowNode[] {
     {
       id: 'skill_starter_git_release',
       type: 'opencodeSkill',
-      position: { x: 40, y: -160 },
+      position: { x: 30, y: -264 },
       data: {
         skillKey: 'git-release',
         description:
@@ -227,8 +227,8 @@ export function createNewSkillNode(
     id: createId('skill'),
     type: 'opencodeSkill',
     position: {
-      x: -390 + col * 430,
-      y: -160 + row * 480,
+      x: -456 + col * 456,
+      y: -288 + row * 576,
     },
     data: {
       skillKey: `skill-${index + 1}`,
@@ -255,9 +255,9 @@ export function createNewAgentNode(
   const col = index % 3;
   const row = Math.floor(index / 3);
 
-  const posX = -460 + col * 430;
+  const posX = -456 + col * 456;
   const posY =
-    zone === 'agent' ? -560 - row * 560 : 80 + row * 560;
+    zone === 'agent' ? -840 - row * 864 : 96 + row * 864;
 
   const data: OpenCodeAgentData =
     zone === 'agent'
@@ -674,7 +674,7 @@ function autoLayoutNodes(nodes: OpenCodeFlowNode[]): OpenCodeFlowNode[] {
       subIdx += 1;
       return {
         ...node,
-        position: { x: -460 + col * 430, y: 80 + row * 560 },
+        position: { x: -456 + col * 456, y: 96 + row * 864 },
       };
     }
     const col = agentIdx % 3;
@@ -682,7 +682,7 @@ function autoLayoutNodes(nodes: OpenCodeFlowNode[]): OpenCodeFlowNode[] {
     agentIdx += 1;
     return {
       ...node,
-      position: { x: -460 + col * 430, y: -560 - row * 560 },
+      position: { x: -456 + col * 456, y: -840 - row * 864 },
     };
   });
 }
@@ -1324,8 +1324,8 @@ export function parseSkillMarkdownFiles(
       id: createId('skill'),
       type: 'opencodeSkill',
       position: {
-        x: -390 + col * 430,
-        y: -160 + row * 480,
+        x: -456 + col * 456,
+        y: -288 + row * 576,
       },
       data: {
         skillKey,

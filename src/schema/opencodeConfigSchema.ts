@@ -80,7 +80,7 @@ export function createNewConfigCardNode(
     type: 'opencodeConfig',
     position: {
       x: -240 + col * 504,
-      y: -280 + row * 560,
+      y: -360 + row * 816,
     },
     data: createDefaultConfigCardData({
       label: index === 0 ? 'Profil główny' : `Wariant #${index + 1}`,

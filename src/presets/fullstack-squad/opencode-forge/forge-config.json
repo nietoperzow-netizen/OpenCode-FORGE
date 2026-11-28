@@ -1,0 +1,67 @@
+{
+  "$schema": "./forge-config.schema.json",
+  "version": "1.0.0",
+  "editor": {
+    "theme": "phosphor",
+    "avatarStyle": "cyberpunk",
+    "workspaceMode": "agents",
+    "snapEnabled": true,
+    "snapGap": 24,
+    "teamName": "fullstack",
+    "locale": "pl"
+  },
+  "layout": {
+    "agents": {
+      "fullstack/architect": { "x": -426, "y": -840 },
+      "fullstack/coder": { "x": 30, "y": -840 },
+      "fullstack/reviewer": { "x": -426, "y": 96 },
+      "fullstack/tester": { "x": 30, "y": 96 }
+    },
+    "skills": {
+      "architecture-check": { "x": -426, "y": -264 },
+      "code-review": { "x": 30, "y": -264 }
+    },
+    "config": {
+      "cfg_fullstack_base": { "x": -216, "y": -336 }
+    }
+  },
+  "configCards": [
+    {
+      "id": "cfg_fullstack_base",
+      "position": { "x": -216, "y": -336 },
+      "data": {
+        "label": "Fullstack Squad · Baza",
+        "enabled": true,
+        "color": "#00FF41",
+        "schemaUrl": "https://opencode.ai/config.json",
+        "model": "anthropic/claude-sonnet-5-5#high",
+        "smallModel": "anthropic/claude-haiku-4-5",
+        "defaultAgent": "fullstack/architect",
+        "theme": "opencode",
+        "share": "manual",
+        "autoupdate": "notify",
+        "instructions": [],
+        "plugins": [],
+        "permissions": [],
+        "mcpServers": [
+          {
+            "id": "fs_mcp_context7",
+            "key": "context7",
+            "type": "remote",
+            "command": "",
+            "url": "https://mcp.context7.com/mcp",
+            "enabled": true,
+            "timeout": 5000
+          }
+        ],
+        "providers": [],
+        "compactionAuto": true,
+        "watcherIgnore": ["node_modules/**", "dist/**"]
+      }
+    }
+  ],
+  "annotations": {
+    "notes": [],
+    "groups": []
+  }
+}

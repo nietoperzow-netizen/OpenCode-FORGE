@@ -434,6 +434,11 @@ function StudioWorkspace() {
         if (!isForgeOrPackage) {
           setSelectedEnvFile({ kind: 'opencode_json' });
         }
+        if (configNodes.length > 0) {
+          requestAnimationFrame(() => {
+            fitView({ padding: 0.3, duration: 240 });
+          });
+        }
         return;
       }
 
@@ -459,7 +464,7 @@ function StudioWorkspace() {
         fitView({ padding: 0.3, duration: 240 });
       });
     },
-    [workspaceMode, selectedEnvFile.kind, skillNodes, nodes, fitView]
+    [workspaceMode, selectedEnvFile.kind, skillNodes, nodes, configNodes.length, fitView]
   );
 
   const handleSelectEnvFile = useCallback(
