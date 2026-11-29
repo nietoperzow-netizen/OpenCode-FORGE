@@ -27,7 +27,7 @@ interface OptionsDrawerProps {
   onApplyPreset: (preset: EnvironmentPreset) => void;
 }
 
-type PresetSourceTab = 'all' | 'local' | 'github';
+type PresetSourceTab = 'local' | 'github';
 
 export function OptionsDrawer({
   isOpen,
@@ -36,7 +36,7 @@ export function OptionsDrawer({
   onCreateNewProject,
   onApplyPreset,
 }: OptionsDrawerProps) {
-  const [sourceTab, setSourceTab] = useState<PresetSourceTab>('all');
+  const [sourceTab, setSourceTab] = useState<PresetSourceTab>('local');
   const [githubPresets, setGithubPresets] = useState<EnvironmentPreset[]>([]);
   const [githubRepo, setGithubRepo] = useState('');
   const [githubRef, setGithubRef] = useState('main');
@@ -55,11 +55,10 @@ export function OptionsDrawer({
     null
   );
 
-  const visiblePresets = useMemo(() => {
-    if (sourceTab === 'local') return LOCAL_ENVIRONMENT_PRESETS;
-    if (sourceTab === 'github') return githubPresets;
-    return [...githubPresets, ...LOCAL_ENVIRONMENT_PRESETS];
-  }, [sourceTab, githubPresets]);
+  const visiblePresets = useMemo(
+    () => (sourceTab === 'github' ? githubPresets : LOCAL_ENVIRONMENT_PRESETS),
+    [sourceTab, githubPresets]
+  );
 
   const selectedPreset = useMemo(
     () =>
@@ -184,7 +183,7 @@ export function OptionsDrawer({
                 <span>Startowy</span>
               </div>
               <span className="font-mono text-[10px] leading-snug text-[var(--text-muted)]">
-                1 agent (coder) + 2 skille
+                1 agent + 1 subagent (połączeni) + 2 skille
               </span>
             </button>
 
@@ -209,7 +208,10 @@ export function OptionsDrawer({
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                 <span>
                   Bieżące karty na płótnie zostaną zastąpione nowym projektem (
-                  {pendingNewProject === 'starter' ? '1 agent startowy' : 'puste płótno'}).
+                  {pendingNewProject === 'starter'
+                    ? 'agent + subagent startowy'
+                    : 'puste płótno'}
+                  ).
                 </span>
               </div>
               <div className="flex items-center justify-end gap-2">
@@ -248,10 +250,9 @@ export function OptionsDrawer({
           </div>
 
           {/* Filtr źródła */}
-          <div className="grid grid-cols-3 gap-1 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-0.5 font-mono text-[11px]">
+          <div className="grid grid-cols-2 gap-1 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-0.5 font-mono text-[11px]">
             {(
               [
-                { id: 'all', label: 'Wszystkie' },
                 { id: 'local', label: 'Lokalne' },
                 { id: 'github', label: 'GitHub' },
               ] as const
@@ -271,8 +272,8 @@ export function OptionsDrawer({
             ))}
           </div>
 
-          {/* Opcjonalny loader z GitHub (widoczny w zakładce GitHub lub Wszystkie) */}
-          {(sourceTab === 'github' || sourceTab === 'all') && (
+          {/* Opcjonalny loader z GitHub (widoczny w zakładce GitHub) */}
+          {sourceTab === 'github' && (
             <form
               onSubmit={handleFetchGithub}
               className="rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-3 space-y-2"

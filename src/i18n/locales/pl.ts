@@ -13,7 +13,7 @@ export const PL_TRANSLATIONS = {
   'toolbar.output': 'Wynik .opencode',
   'toolbar.exportZip': 'Eksport ZIP',
   'preset.applied': 'Załadowano szablon „{name}” ({agents} agentów, {skills} skilli).',
-  'project.resetStarter': 'Utworzono nowy projekt startowy (1 agent).',
+  'project.resetStarter': 'Utworzono nowy projekt startowy (agent + subagent).',
   'project.resetBlank': 'Wyczyszczono płótno — rozpoczęto pusty projekt.',
   'import.loadedJson': 'Wczytano opencode.json z {source} ({count} kart).',
   'import.loadedJsonInline': 'Załadowano konfigurację ({count} kart).',

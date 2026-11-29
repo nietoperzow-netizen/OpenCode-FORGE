@@ -19,6 +19,7 @@ export interface ProjectSkillOption {
 export interface CanvasActionsContextValue {
   teamName: string;
   activeAvatarStyle: AvatarStyleFilter;
+  easterEggAvatarsUnlocked: boolean;
   availableSkills: ProjectSkillOption[];
   availableAgentRefs: string[];
   edgeRoutes: Record<string, EdgeRouteHint>;

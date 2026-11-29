@@ -129,7 +129,7 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
         <div className="flex items-start justify-between gap-2.5">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 font-mono text-[11px] leading-tight">
-              <GripHorizontal className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] cursor-grab" />
+              <GripHorizontal className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] cursor-move" />
               <Sparkles className="h-3.5 w-3.5 shrink-0" style={{ color: accentColor }} />
               <span className="font-semibold uppercase shrink-0" style={{ color: accentColor }}>
                 SKILL

@@ -269,7 +269,7 @@ export function OpencodeConfigCardNode({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 font-mono text-[11px] leading-tight">
-              <GripHorizontal className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] cursor-grab" />
+              <GripHorizontal className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] cursor-move" />
               <FileJson className="h-3.5 w-3.5 shrink-0" style={{ color: accentColor }} />
               <span className="font-semibold uppercase shrink-0" style={{ color: accentColor }}>
                 OPENCODE.JSON

@@ -195,6 +195,12 @@ body,
   border-radius: 2px;
 }
 
+.react-flow__node.draggable,
+.react-flow__node.draggable.dragging,
+.react-flow__nodesselection-rect {
+  cursor: move;
+}
+
 .react-flow__edges {
   z-index: 2 !important;
 }

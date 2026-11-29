@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, Pencil, RotateCcw, User, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Check, Pencil, RefreshCw, RotateCcw, User, X } from 'lucide-react';
 import { useCanvasActions } from '../context/CanvasActionsContext';
 import {
-  AVATAR_STYLE_OPTIONS,
+  fetchServerAvatars,
   getAvatarById,
-  getAvatarsForStyle,
-  isHiddenEasterEggAvatarId,
-  type AvatarStyleFilter,
+  shouldApplyMonochromeFilter,
+  type ServerAvatarCategory,
+  type ServerAvatarItem,
 } from '../data/avatarLibrary';
 import { resolveAgentRef } from '../schema/opencodeAdapter';
 import type { AgentZone, OpenCodeFlowNode } from '../types/schema';
@@ -24,22 +24,48 @@ function parseValidHexColor(raw: string): string | null {
 }
 
 export function PromptEditorModal({ node, onClose }: PromptEditorModalProps) {
-  const { teamName, updateCardData } = useCanvasActions();
+  const { teamName, easterEggAvatarsUnlocked, updateCardData } = useCanvasActions();
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
   const [activeView, setActiveView] = useState<ModalEditorView>('prompt');
-  const [activeSeries, setActiveSeries] = useState<AvatarStyleFilter>('all');
+  const [activeCategory, setActiveCategory] = useState<string>('all');
+  const [serverCategories, setServerCategories] = useState<ServerAvatarCategory[]>([]);
+  const [serverAvatars, setServerAvatars] = useState<ServerAvatarItem[]>([]);
+  const [galleryLoading, setGalleryLoading] = useState(false);
+  const [galleryError, setGalleryError] = useState<string | null>(null);
   const [initialPrompt, setInitialPrompt] = useState('');
   const [initialDescription, setInitialDescription] = useState('');
   const [initialAvatarId, setInitialAvatarId] = useState<string | undefined>(undefined);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const loadGallery = useCallback(async () => {
+    setGalleryLoading(true);
+    setGalleryError(null);
+    try {
+      const data = await fetchServerAvatars(easterEggAvatarsUnlocked);
+      setServerCategories(data.categories);
+      setServerAvatars(data.avatars);
+      setFailedThumbIds({});
+      setActiveCategory((prev) =>
+        prev === 'all' || data.categories.some((c) => c.id === prev) ? prev : 'all'
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Nie udało się pobrać listy avatarów z serwera.';
+      setGalleryError(msg);
+    } finally {
+      setGalleryLoading(false);
+    }
+  }, [easterEggAvatarsUnlocked]);
 
   useEffect(() => {
     if (!node) return;
     setAvatarFailed(false);
     setFailedThumbIds({});
     setActiveView('prompt');
-    setActiveSeries('all');
+    setActiveCategory('all');
     setInitialPrompt(node.data.prompt);
     setInitialDescription(node.data.description);
     setInitialAvatarId(node.data.avatarId);
@@ -57,14 +83,18 @@ export function PromptEditorModal({ node, onClose }: PromptEditorModalProps) {
   }, [node?.id]);
 
   useEffect(() => {
-    if (!node || activeView !== 'prompt') return;
+    if (!node) return;
+    if (activeView === 'avatar-gallery') {
+      void loadGallery();
+      return;
+    }
     const frame = requestAnimationFrame(() => {
       const el = textareaRef.current;
       if (!el) return;
       el.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [activeView, node]);
+  }, [activeView, node, loadGallery]);
 
   useEffect(() => {
     if (!node) return;
@@ -89,8 +119,8 @@ export function PromptEditorModal({ node, onClose }: PromptEditorModalProps) {
   const fullRef = resolveAgentRef(node.data.agentKey, teamName);
   const fullPath = `.opencode/agents/${fullRef}.md`;
   const avatar = getAvatarById(node.data.avatarId, roleZone);
-  const visibleSeries = AVATAR_STYLE_OPTIONS.filter((opt) =>
-    activeSeries === 'all' ? opt.id !== 'all' : opt.id === activeSeries
+  const visibleCategories = serverCategories.filter((cat) =>
+    activeCategory === 'all' ? true : cat.id === activeCategory
   );
 
   const promptText = node.data.prompt;
@@ -176,9 +206,9 @@ export function PromptEditorModal({ node, onClose }: PromptEditorModalProps) {
                     referrerPolicy="no-referrer"
                     onError={() => setAvatarFailed(true)}
                     className={
-                      isHiddenEasterEggAvatarId(avatar.id)
-                        ? 'h-full w-full object-cover'
-                        : 'h-full w-full object-cover grayscale contrast-125'
+                      shouldApplyMonochromeFilter(avatar.id)
+                        ? 'h-full w-full object-cover grayscale contrast-125'
+                        : 'h-full w-full object-cover'
                     }
                     style={{ imageRendering: 'pixelated' }}
                   />
@@ -289,34 +319,51 @@ export function PromptEditorModal({ node, onClose }: PromptEditorModalProps) {
               className="flex min-h-0 flex-1 flex-col space-y-3 pt-2"
             >
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+                  <span className="shrink-0 text-[11px] font-semibold text-[var(--text-secondary)]">
                     Galeria avatarów
                   </span>
 
                   <div
                     role="tablist"
-                    aria-label="Kategorie serii avatarów"
-                    className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-1"
+                    aria-label="Kategorie avatarów"
+                    className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-1"
                   >
-                    {AVATAR_STYLE_OPTIONS.map((opt) => {
-                      const isActive = activeSeries === opt.id;
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeCategory === 'all'}
+                      onClick={() => setActiveCategory('all')}
+                      className={`inline-flex items-center gap-1.5 rounded-[2px] px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
+                        activeCategory === 'all'
+                          ? 'bg-[var(--surface-hover)] font-semibold text-[var(--text-primary)]'
+                          : 'bg-transparent font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <span>Wszystkie</span>
+                      <span className="tabular-nums text-[var(--text-muted)]">
+                        {serverAvatars.length}
+                      </span>
+                    </button>
+
+                    {serverCategories.map((cat) => {
+                      const isActive = activeCategory === cat.id;
                       return (
                         <button
-                          key={opt.id}
+                          key={cat.id}
                           type="button"
                           role="tab"
                           aria-selected={isActive}
-                          onClick={() => setActiveSeries(opt.id)}
+                          onClick={() => setActiveCategory(cat.id)}
                           className={`inline-flex items-center gap-1.5 rounded-[2px] px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
                             isActive
                               ? 'bg-[var(--surface-hover)] font-semibold text-[var(--text-primary)]'
                               : 'bg-transparent font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                           }`}
                         >
-                          <span>{opt.label}</span>
+                          <span>{cat.label}</span>
                           <span className="tabular-nums text-[var(--text-muted)]">
-                            {opt.count}
+                            {cat.count}
                           </span>
                         </button>
                       );
@@ -324,122 +371,168 @@ export function PromptEditorModal({ node, onClose }: PromptEditorModalProps) {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setActiveView('prompt')}
-                  className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] px-3 py-1.5 text-[11px] font-semibold text-[var(--text-primary)] whitespace-nowrap shrink-0 transition-colors hover:bg-[var(--surface-hover)] cursor-pointer"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  <span>Powrót do promptu</span>
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void loadGallery()}
+                    disabled={galleryLoading}
+                    title="Przeskanuj ponownie foldery avatarów na serwerze"
+                    className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] px-3 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] whitespace-nowrap shrink-0 transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-60 cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${galleryLoading ? 'animate-spin' : ''}`}
+                    />
+                    <span>Odśwież</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('prompt')}
+                    className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] px-3 py-1.5 text-[11px] font-semibold text-[var(--text-primary)] whitespace-nowrap shrink-0 transition-colors hover:bg-[var(--surface-hover)] cursor-pointer"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>Powrót do promptu</span>
+                  </button>
+                </div>
               </div>
 
               <div className="flex min-h-0 flex-1 flex-col space-y-4 overflow-y-auto pr-1">
-                {visibleSeries.map((seriesOpt) => {
-                  const seriesAvatars = getAvatarsForStyle(seriesOpt.id);
+                {galleryLoading && serverAvatars.length === 0 ? (
+                  <div className="flex flex-1 items-center justify-center rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-8 text-[var(--text-secondary)]">
+                    Wczytywanie kategorii avatarów z serwera...
+                  </div>
+                ) : galleryError ? (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-[2px] border border-[var(--status-deny)]/50 bg-[var(--surface-primary)] p-6 text-center">
+                    <p className="text-xs text-[var(--status-deny)]">{galleryError}</p>
+                    <button
+                      type="button"
+                      onClick={() => void loadGallery()}
+                      className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-1.5 text-xs text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>Spróbuj ponownie</span>
+                    </button>
+                  </div>
+                ) : visibleCategories.length === 0 ? (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-8 text-center text-[var(--text-secondary)]">
+                    <p>Brak rozpoznanych avatarów w katalogach serwera.</p>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      Umieść pliki w formacie avatar_&lt;nazwa_postaci&gt;.jpg/png/webp w podfolderze kategorii i kliknij Odśwież.
+                    </p>
+                  </div>
+                ) : (
+                  visibleCategories.map((cat) => {
+                    const categoryAvatars = serverAvatars.filter(
+                      (item) => item.category === cat.id
+                    );
 
-                  return (
-                    <div key={seriesOpt.id} className="shrink-0 space-y-2">
-                      <div className="flex items-center gap-2 text-[11px]">
-                        <span className="font-semibold text-[var(--text-primary)]">
-                          {seriesOpt.label}
-                        </span>
-                        <span aria-hidden="true" className="text-[var(--text-muted)]">
-                          ·
-                        </span>
-                        <span className="tabular-nums text-[var(--text-muted)]">
-                          {seriesAvatars.length}
-                        </span>
-                        <span aria-hidden="true" className="text-[var(--text-muted)]">
-                          ·
-                        </span>
-                        <span className="truncate text-[var(--text-muted)]">
-                          {seriesOpt.description}
-                        </span>
-                      </div>
+                    return (
+                      <div key={cat.id} className="shrink-0 space-y-2">
+                        <div className="flex items-center gap-2 text-[11px]">
+                          <span className="font-semibold text-[var(--text-primary)]">
+                            {cat.label}
+                          </span>
+                          <span aria-hidden="true" className="text-[var(--text-muted)]">
+                            ·
+                          </span>
+                          <span className="tabular-nums text-[var(--text-muted)]">
+                            {categoryAvatars.length}
+                          </span>
+                          <span aria-hidden="true" className="text-[var(--text-muted)]">
+                            ·
+                          </span>
+                          <span className="truncate text-[var(--text-muted)]">
+                            {cat.description}
+                          </span>
+                        </div>
 
-                      <div
-                        onWheel={(e) => {
-                          const el = e.currentTarget;
-                          if (el.scrollWidth <= el.clientWidth) return;
-                          if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-                          const atLeft = el.scrollLeft <= 0 && e.deltaY < 0;
-                          const atRight =
-                            el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 &&
-                            e.deltaY > 0;
-                          if (atLeft || atRight) return;
-                          e.preventDefault();
-                          el.scrollLeft += e.deltaY;
-                        }}
-                        className="flex items-stretch gap-2.5 overflow-x-auto pb-2 pt-0.5"
-                      >
-                        {seriesAvatars.map((item) => {
-                          const isSelected = node.data.avatarId === item.id;
-                          const thumbFailed = Boolean(failedThumbIds[item.id]);
+                        <div
+                          onWheel={(e) => {
+                            const el = e.currentTarget;
+                            if (el.scrollWidth <= el.clientWidth) return;
+                            if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+                            const atLeft = el.scrollLeft <= 0 && e.deltaY < 0;
+                            const atRight =
+                              el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 &&
+                              e.deltaY > 0;
+                            if (atLeft || atRight) return;
+                            e.preventDefault();
+                            el.scrollLeft += e.deltaY;
+                          }}
+                          className="flex items-stretch gap-2.5 overflow-x-auto pb-2 pt-0.5"
+                        >
+                          {categoryAvatars.map((item) => {
+                            const isSelected = node.data.avatarId === item.id;
+                            const thumbFailed = Boolean(failedThumbIds[item.id]);
 
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => handleSelectAvatar(item.id)}
-                              aria-pressed={isSelected}
-                              className="group flex w-[128px] shrink-0 flex-col overflow-hidden rounded-[2px] border bg-[var(--surface-primary)] text-left transition-[transform,border-color,background-color] duration-150 ease-out hover:-translate-y-0.5 hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] cursor-pointer"
-                              style={{
-                                borderColor: isSelected
-                                  ? accentColor
-                                  : 'var(--border-subtle)',
-                              }}
-                            >
-                              <div className="relative aspect-square w-full overflow-hidden border-b border-[var(--border-subtle)] bg-black">
-                                {!thumbFailed ? (
-                                  <img
-                                    src={item.src}
-                                    alt={item.label}
-                                    referrerPolicy="no-referrer"
-                                    onError={() =>
-                                      setFailedThumbIds((prev) => ({
-                                        ...prev,
-                                        [item.id]: true,
-                                      }))
-                                    }
-                                    className="h-full w-full object-cover grayscale contrast-125"
-                                    style={{ imageRendering: 'pixelated' }}
-                                  />
-                                ) : (
-                                  <div className="flex h-full w-full items-center justify-center bg-[var(--surface-inset)] text-[var(--text-muted)]">
-                                    <User className="h-6 w-6" />
-                                  </div>
-                                )}
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => handleSelectAvatar(item.id)}
+                                aria-pressed={isSelected}
+                                className="group flex w-[128px] shrink-0 flex-col overflow-hidden rounded-[2px] border bg-[var(--surface-primary)] text-left transition-[transform,border-color,background-color] duration-150 ease-out hover:-translate-y-0.5 hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] cursor-pointer"
+                                style={{
+                                  borderColor: isSelected
+                                    ? accentColor
+                                    : 'var(--border-subtle)',
+                                }}
+                              >
+                                <div className="relative aspect-square w-full overflow-hidden border-b border-[var(--border-subtle)] bg-black">
+                                  {!thumbFailed ? (
+                                    <img
+                                      src={item.src}
+                                      alt={item.label}
+                                      referrerPolicy="no-referrer"
+                                      onError={() =>
+                                        setFailedThumbIds((prev) => ({
+                                          ...prev,
+                                          [item.id]: true,
+                                        }))
+                                      }
+                                      className={
+                                        item.preserveColors
+                                          ? 'h-full w-full object-cover'
+                                          : 'h-full w-full object-cover grayscale contrast-125'
+                                      }
+                                      style={{ imageRendering: 'pixelated' }}
+                                    />
+                                  ) : (
+                                    <div className="flex h-full w-full items-center justify-center bg-[var(--surface-inset)] text-[var(--text-muted)]">
+                                      <User className="h-6 w-6" />
+                                    </div>
+                                  )}
 
-                                {isSelected && (
-                                  <span
-                                    className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-[2px] border"
-                                    style={{
-                                      backgroundColor: accentColor,
-                                      borderColor: 'var(--surface-primary)',
-                                      color: 'var(--accent-primary-fg)',
-                                    }}
-                                  >
-                                    <Check className="h-3.5 w-3.5" />
+                                  {isSelected && (
+                                    <span
+                                      className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-[2px] border"
+                                      style={{
+                                        backgroundColor: accentColor,
+                                        borderColor: 'var(--surface-primary)',
+                                        color: 'var(--accent-primary-fg)',
+                                      }}
+                                    >
+                                      <Check className="h-3.5 w-3.5" />
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-col gap-0.5 px-2 py-1.5">
+                                  <span className="truncate text-[11px] font-semibold text-[var(--text-primary)]">
+                                    {item.label}
                                   </span>
-                                )}
-                              </div>
-
-                              <div className="flex flex-col gap-0.5 px-2 py-1.5">
-                                <span className="truncate text-[11px] font-semibold text-[var(--text-primary)]">
-                                  {item.label}
-                                </span>
-                                <span className="truncate text-[10px] text-[var(--text-muted)]">
-                                  {seriesOpt.label}
-                                </span>
-                              </div>
-                            </button>
-                          );
-                        })}
+                                  <span className="truncate text-[10px] text-[var(--text-muted)]">
+                                    {item.categoryLabel}
+                                  </span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                )}
               </div>
             </section>
           )}

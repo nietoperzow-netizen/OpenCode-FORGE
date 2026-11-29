@@ -18,9 +18,9 @@ import {
 import { useCanvasActions } from '../context/CanvasActionsContext';
 import {
   getAvatarById,
-  isHiddenEasterEggAvatarId,
   isUnknownAvatarId,
   matchContextualAvatarId,
+  shouldApplyMonochromeFilter,
 } from '../data/avatarLibrary';
 import {
   MODEL_PRESETS,
@@ -337,7 +337,7 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
           <div className="flex min-w-0 flex-1 flex-col justify-between min-h-[96px]">
             <div>
               <div className="flex items-center gap-1.5 font-mono text-[11px] leading-tight">
-                <GripHorizontal className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] cursor-grab" />
+                <GripHorizontal className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] cursor-move" />
                 <span className="font-semibold uppercase shrink-0" style={{ color: zoneAccent }}>
                   {isSubagent ? 'Subagent' : 'Agent'}
                 </span>
@@ -435,9 +435,9 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
                 referrerPolicy="no-referrer"
                 onError={() => setAvatarFailed(true)}
                 className={
-                  isHiddenEasterEggAvatarId(avatar.id)
-                    ? 'h-full w-full object-cover'
-                    : 'h-full w-full object-cover grayscale contrast-125'
+                  shouldApplyMonochromeFilter(avatar.id)
+                    ? 'h-full w-full object-cover grayscale contrast-125'
+                    : 'h-full w-full object-cover'
                 }
                 style={{ imageRendering: 'pixelated' }}
               />

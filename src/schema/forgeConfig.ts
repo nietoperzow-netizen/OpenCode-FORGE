@@ -1,5 +1,5 @@
 import {
-  isHiddenEasterEggAvatarId,
+  isUnknownAvatarId,
   type AvatarStyleFilter,
 } from '../data/avatarLibrary';
 import {
@@ -305,7 +305,7 @@ export function serializeForgeConfigJson(params: {
 
   const agentAvatars: Record<string, string> = {};
   for (const node of params.agentNodes) {
-    if (isHiddenEasterEggAvatarId(node.data.avatarId) && node.data.avatarId) {
+    if (!isUnknownAvatarId(node.data.avatarId) && node.data.avatarId) {
       const key = resolveAgentRef(node.data.agentKey, params.teamName);
       agentAvatars[key] = node.data.avatarId;
     }

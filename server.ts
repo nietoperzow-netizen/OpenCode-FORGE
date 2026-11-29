@@ -1,4 +1,5 @@
 import express, { type Request, type Response } from 'express';
+import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +51,269 @@ const SUBDIR_PATTERN = /^[a-zA-Z0-9_.\-/]{0,120}$/;
 const MAX_FETCH_FILES = 40;
 const MAX_FILE_BYTES = 256 * 1024;
 const CACHE_TTL_MS = 5 * 60 * 1000;
+
+const PUBLIC_AVATARS_DIR = path.resolve(process.cwd(), 'src', 'assets', 'images', 'avatar');
+const HIDDEN_AVATARS_DIR = path.resolve(
+  process.cwd(),
+  'src',
+  'assets',
+  'images',
+  'avatar-hidden'
+);
+const SAFE_CATEGORY_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
+const AVATAR_FILE_PATTERN = /^avatar_([a-zA-Z0-9_.-]+)\.(jpe?g|png|webp)$/i;
+
+interface BuiltinAvatarMeta {
+  id: string;
+  label: string;
+  monochrome: boolean;
+}
+
+const BUILTIN_AVATAR_META: Record<string, BuiltinAvatarMeta> = {
+  'public/cyberpunk/avatar_cyberpunk_tactician_01.jpg': {
+    id: 'agent_tactician',
+    label: 'Taktyk HUD',
+    monochrome: true,
+  },
+  'public/cyberpunk/avatar_cyberpunk_netrunner_02.jpg': {
+    id: 'agent_netrunner',
+    label: 'Netrunner',
+    monochrome: true,
+  },
+  'public/cyberpunk/avatar_cyberpunk_architect_03.jpg': {
+    id: 'agent_architect',
+    label: 'Cyber-Architekt',
+    monochrome: true,
+  },
+  'public/cyberpunk/avatar_cyberpunk_scout_04.jpg': {
+    id: 'subagent_scout',
+    label: 'Zwiadowca Optyczny',
+    monochrome: true,
+  },
+  'public/cyberpunk/avatar_cyberpunk_sentinel_05.jpg': {
+    id: 'subagent_sentinel',
+    label: 'Jednostka Wartownicza',
+    monochrome: true,
+  },
+  'public/cyberpunk/avatar_cyberpunk_analyst_06.jpg': {
+    id: 'subagent_analyst',
+    label: 'Analityk Danych',
+    monochrome: true,
+  },
+  'public/office/avatar_office_boss_01.jpg': {
+    id: 'agent_office_boss',
+    label: 'Kierownik Oddziału',
+    monochrome: true,
+  },
+  'public/office/avatar_office_comms_02.jpg': {
+    id: 'agent_office_comms',
+    label: 'Koordynator Łączności',
+    monochrome: true,
+  },
+  'public/office/avatar_office_enforcer_03.jpg': {
+    id: 'subagent_office_enforcer',
+    label: 'Asystent Kierownika',
+    monochrome: true,
+  },
+  'public/office/avatar_office_prankster_04.jpg': {
+    id: 'subagent_office_prankster',
+    label: 'Analityk Terenowy',
+    monochrome: true,
+  },
+  'hidden/heroes/avatar_marta_formal_safety.jpg': {
+    id: 'ee_marta_formal_safety',
+    label: 'Marta · Formal Safety (Szefowa)',
+    monochrome: false,
+  },
+  'hidden/heroes/avatar_marta_sap_erp_hero.jpg': {
+    id: 'ee_marta_sap_erp_hero',
+    label: 'Marta · SAP ERP Hero',
+    monochrome: false,
+  },
+  'hidden/heroes/avatar_marta_rat.jpg': {
+    id: 'ee_marta_rat',
+    label: 'Marta · Pogromczyni Szczurów',
+    monochrome: false,
+  },
+  'hidden/heroes/avatar_marta_moto.jpg': {
+    id: 'ee_marta_moto',
+    label: 'Marta · Moto Rebel',
+    monochrome: false,
+  },
+  'hidden/heroes/avatar_rebel_sexy_goldblond.png': {
+    id: 'ee_rebel_sexy_goldblond',
+    label: 'Rebel · Goldblond Special Ops',
+    monochrome: false,
+  },
+};
+
+const CATEGORY_LABEL_OVERRIDES: Record<string, string> = {
+  cyberpunk: 'Cyberpunk',
+  office: 'The Office',
+  heroes: 'Brave & Sexy Heroes',
+  beach: 'Beach',
+  redlight: 'Redlight',
+};
+
+const CATEGORY_DESC_OVERRIDES: Record<string, string> = {
+  cyberpunk: 'Klasyczne jednostki taktyczne i hakerskie',
+  office: 'Biurowa załoga w monochromatycznym pixel arcie',
+  heroes: 'Tajna drużyna Marty B · specjalne portrety',
+};
+
+function formatHumanTitle(raw: string): string {
+  return raw
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+function formatCategoryLabel(category: string): string {
+  const lower = category.toLowerCase();
+  return CATEGORY_LABEL_OVERRIDES[lower] ?? formatHumanTitle(category);
+}
+
+function formatAvatarLabelFromFile(category: string, filename: string): string {
+  const match = filename.match(AVATAR_FILE_PATTERN);
+  let base = match ? match[1] : filename.replace(/\.[^.]+$/, '');
+  const catLower = category.toLowerCase();
+  if (
+    base.toLowerCase().startsWith(`${catLower}_`) ||
+    base.toLowerCase().startsWith(`${catLower}-`)
+  ) {
+    const trimmed = base.slice(catLower.length + 1);
+    if (trimmed.length > 0) base = trimmed;
+  }
+  return formatHumanTitle(base) || filename;
+}
+
+interface ScannedAvatarItem {
+  id: string;
+  label: string;
+  category: string;
+  categoryLabel: string;
+  scope: 'public' | 'hidden';
+  preserveColors: boolean;
+  src: string;
+}
+
+interface ScannedAvatarCategory {
+  id: string;
+  label: string;
+  description: string;
+  scope: 'public' | 'hidden';
+  count: number;
+}
+
+async function isInsideBaseDir(baseDir: string, targetPath: string): Promise<string | null> {
+  try {
+    const [realBase, realTarget] = await Promise.all([
+      fs.realpath(baseDir),
+      fs.realpath(targetPath),
+    ]);
+    if (realTarget === realBase || !realTarget.startsWith(realBase + path.sep)) {
+      return null;
+    }
+    return realTarget;
+  } catch {
+    return null;
+  }
+}
+
+async function scanAvatarScope(
+  baseDir: string,
+  scope: 'public' | 'hidden'
+): Promise<{ categories: ScannedAvatarCategory[]; avatars: ScannedAvatarItem[] }> {
+  let rootEntries;
+  try {
+    rootEntries = await fs.readdir(baseDir, { withFileTypes: true });
+  } catch {
+    return { categories: [], avatars: [] };
+  }
+
+  const folderNames = rootEntries
+    .filter((entry) => entry.isDirectory() && SAFE_CATEGORY_PATTERN.test(entry.name))
+    .map((entry) => entry.name)
+    .sort((a, b) => {
+      const priority: Record<string, number> = { cyberpunk: 0, office: 1, heroes: 0 };
+      const pa = priority[a.toLowerCase()] ?? 50;
+      const pb = priority[b.toLowerCase()] ?? 50;
+      if (pa !== pb) return pa - pb;
+      return a.localeCompare(b, undefined, { sensitivity: 'base' });
+    });
+
+  const categories: ScannedAvatarCategory[] = [];
+  const avatars: ScannedAvatarItem[] = [];
+
+  for (const category of folderNames) {
+    const categoryDir = path.resolve(baseDir, category);
+    if (!categoryDir.startsWith(baseDir + path.sep)) continue;
+    const realCategoryDir = await isInsideBaseDir(baseDir, categoryDir);
+    if (!realCategoryDir) continue;
+
+    let files;
+    try {
+      files = await fs.readdir(realCategoryDir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+
+    const validFiles = files
+      .filter(
+        (entry) =>
+          entry.isFile() &&
+          !entry.name.startsWith('.') &&
+          !entry.name.includes('..') &&
+          AVATAR_FILE_PATTERN.test(entry.name)
+      )
+      .map((entry) => entry.name)
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+
+    if (validFiles.length === 0) continue;
+
+    const categoryLabel = formatCategoryLabel(category);
+    const description =
+      CATEGORY_DESC_OVERRIDES[category.toLowerCase()] ??
+      (scope === 'hidden'
+        ? `Sekretna podgrupa · ${categoryLabel}`
+        : `Folder serwera · ${category}`);
+
+    const scopeCategoryId = scope === 'hidden' ? `hidden:${category}` : category;
+
+    categories.push({
+      id: scopeCategoryId,
+      label: categoryLabel,
+      description,
+      scope,
+      count: validFiles.length,
+    });
+
+    for (const filename of validFiles) {
+      const lookupKey = `${scope}/${category.toLowerCase()}/${filename.toLowerCase()}`;
+      const builtin = BUILTIN_AVATAR_META[lookupKey];
+      const id =
+        builtin?.id ?? `${scope === 'hidden' ? 'ee' : 'fs'}:${category}:${filename}`;
+      const label = builtin?.label ?? formatAvatarLabelFromFile(category, filename);
+      const preserveColors = builtin ? !builtin.monochrome : true;
+      const src = `/api/avatars/file/${scope}/${encodeURIComponent(
+        category
+      )}/${encodeURIComponent(filename)}`;
+
+      avatars.push({
+        id,
+        label,
+        category: scopeCategoryId,
+        categoryLabel,
+        scope,
+        preserveColors,
+        src,
+      });
+    }
+  }
+
+  return { categories, avatars };
+}
 
 const githubPresetCache = new Map<string, CacheEntry>();
 
@@ -190,6 +454,89 @@ async function createServer() {
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true });
   });
+
+  app.get('/api/avatars/system-unknown', async (_req: Request, res: Response) => {
+    const unknownPath = path.resolve(
+      process.cwd(),
+      'src',
+      'assets',
+      'images',
+      'avatar_system_unknown_00.jpg'
+    );
+    try {
+      const stat = await fs.stat(unknownPath);
+      if (!stat.isFile()) {
+        res.status(404).end();
+        return;
+      }
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.sendFile(unknownPath);
+    } catch {
+      res.status(404).end();
+    }
+  });
+
+  app.get('/api/avatars', async (req: Request, res: Response) => {
+    const includeHidden = req.query.includeHidden === '1';
+    const publicResult = await scanAvatarScope(PUBLIC_AVATARS_DIR, 'public');
+    const hiddenResult = includeHidden
+      ? await scanAvatarScope(HIDDEN_AVATARS_DIR, 'hidden')
+      : { categories: [], avatars: [] };
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      categories: [...publicResult.categories, ...hiddenResult.categories],
+      avatars: [...publicResult.avatars, ...hiddenResult.avatars],
+    });
+  });
+
+  app.get(
+    '/api/avatars/file/:scope/:category/:filename',
+    async (req: Request, res: Response) => {
+      const { scope, category, filename } = req.params;
+      if (scope !== 'public' && scope !== 'hidden') {
+        res.status(400).json({ error: 'Invalid avatar scope.' });
+        return;
+      }
+      if (
+        typeof category !== 'string' ||
+        typeof filename !== 'string' ||
+        !SAFE_CATEGORY_PATTERN.test(category) ||
+        !AVATAR_FILE_PATTERN.test(filename) ||
+        !isSafeSegment(category) ||
+        !isSafeSegment(filename)
+      ) {
+        res.status(400).json({ error: 'Invalid avatar path.' });
+        return;
+      }
+
+      const baseDir = scope === 'hidden' ? HIDDEN_AVATARS_DIR : PUBLIC_AVATARS_DIR;
+      const candidatePath = path.resolve(baseDir, category, filename);
+      if (!candidatePath.startsWith(baseDir + path.sep)) {
+        res.status(403).json({ error: 'Access denied.' });
+        return;
+      }
+
+      const realFile = await isInsideBaseDir(baseDir, candidatePath);
+      if (!realFile) {
+        res.status(404).json({ error: 'Avatar not found.' });
+        return;
+      }
+
+      try {
+        const stat = await fs.stat(realFile);
+        if (!stat.isFile()) {
+          res.status(404).json({ error: 'Avatar not found.' });
+          return;
+        }
+        res.setHeader('Cache-Control', 'public, max-age=60');
+        res.sendFile(realFile);
+      } catch {
+        res.status(404).json({ error: 'Avatar not found.' });
+      }
+    }
+  );
 
   app.get('/api/github-presets', async (req: Request, res: Response) => {
     const repoRaw = typeof req.query.repo === 'string' ? req.query.repo.trim() : '';

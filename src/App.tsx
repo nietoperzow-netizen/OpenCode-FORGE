@@ -18,6 +18,7 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import { AlignmentGuides } from './components/AlignmentGuides';
+import { CanvasHintsBar } from './components/CanvasHintsBar';
 import { DependencyEdge } from './components/DependencyEdge';
 import {
   EnvironmentTreePanel,
@@ -40,7 +41,11 @@ import {
   CanvasActionsProvider,
   type ProjectSkillOption,
 } from './context/CanvasActionsContext';
-import type { AvatarStyleFilter } from './data/avatarLibrary';
+import {
+  fetchServerAvatars,
+  isHiddenEasterEggAvatarId,
+  type AvatarStyleFilter,
+} from './data/avatarLibrary';
 import type { EnvironmentPreset } from './data/presetEnvironments';
 import { I18nProvider, useI18n } from './i18n';
 import {
@@ -59,7 +64,9 @@ import {
   createNewAgentNode,
   createNewSkillNode,
   createStarterAgentNode,
+  createStarterDelegationEdge,
   createStarterSkillNodes,
+  createStarterSubagentNode,
   parseMarkdownTeamFiles,
   parseOpenCodeJson,
   parseSkillMarkdownFiles,
@@ -190,8 +197,8 @@ function StudioWorkspace() {
     }
     return {
       teamName: 'team',
-      nodes: [createStarterAgentNode()],
-      edges: [],
+      nodes: [createStarterAgentNode(), createStarterSubagentNode()],
+      edges: [createStarterDelegationEdge()],
       skills: createStarterSkillNodes(),
       configNodes: [],
       importedBaseConfigObj: null,
@@ -1332,12 +1339,13 @@ function StudioWorkspace() {
       setConfigNodes([]);
 
       if (mode === 'starter') {
-        const starter = createStarterAgentNode();
+        const starterAgent = createStarterAgentNode();
+        const starterSubagent = createStarterSubagentNode();
         setTeamName('team');
-        setNodes([starter]);
-        setEdges([]);
+        setNodes([starterAgent, starterSubagent]);
+        setEdges([createStarterDelegationEdge()]);
         setSkillNodes(createStarterSkillNodes());
-        setSelectedEnvFile({ kind: 'agent_md', nodeId: starter.id });
+        setSelectedEnvFile({ kind: 'agent_md', nodeId: starterAgent.id });
         showToast(t('project.resetStarter'), 'success');
       } else {
         setTeamName('');
@@ -1591,10 +1599,24 @@ function StudioWorkspace() {
     [configNodes]
   );
 
+  const easterEggAvatarsUnlocked = useMemo(
+    () =>
+      teamName.trim().toLowerCase() === 'heroes' ||
+      nodes.some((n) => isHiddenEasterEggAvatarId(n.data.avatarId)),
+    [teamName, nodes]
+  );
+
+  useEffect(() => {
+    void fetchServerAvatars(easterEggAvatarsUnlocked).catch(() => {
+      // Cichy prefetch rejestru avatarów z serwera przy starcie lub odblokowaniu easter egga
+    });
+  }, [easterEggAvatarsUnlocked]);
+
   const contextValue = useMemo(
     () => ({
       teamName,
       activeAvatarStyle,
+      easterEggAvatarsUnlocked,
       availableSkills,
       availableAgentRefs,
       edgeRoutes,
@@ -1620,6 +1642,7 @@ function StudioWorkspace() {
     [
       teamName,
       activeAvatarStyle,
+      easterEggAvatarsUnlocked,
       availableSkills,
       availableAgentRefs,
       edgeRoutes,
@@ -1719,6 +1742,8 @@ function StudioWorkspace() {
             ) : (
               <ZoneBackdrop agentCount={agentCount} subagentCount={subagentCount} />
             )}
+
+            <CanvasHintsBar workspaceMode={workspaceMode} />
 
             <AlignmentGuides guides={alignmentGuides} />
 

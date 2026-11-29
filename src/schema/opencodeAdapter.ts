@@ -173,6 +173,50 @@ export function createStarterAgentNode(): OpenCodeFlowNode {
   };
 }
 
+export function createStarterSubagentNode(): OpenCodeFlowNode {
+  return {
+    id: 'node_starter_reviewer',
+    type: 'opencodeAgent',
+    position: { x: -198, y: 120 },
+    data: {
+      agentKey: 'reviewer',
+      avatarId: 'subagent_analyst',
+      mode: 'subagent',
+      description:
+        'Read-only code reviewer inspecting diffs, types, and security edge cases',
+      model: 'anthropic/claude-sonnet-5-5#high',
+      temperature: 0.1,
+      top_p: null,
+      steps: 20,
+      color: '',
+      hidden: false,
+      disable: false,
+      prompt:
+        'You are a read-only code review subagent. Inspect diffs, check TypeScript types, and report issues without modifying project files.',
+      skills: ['code-review'],
+      permissions: [
+        { id: 'perm_rev_read', action: 'read', resource: '*', effect: 'allow' },
+        { id: 'perm_rev_grep', action: 'grep', resource: '*', effect: 'allow' },
+        { id: 'perm_rev_glob', action: 'glob', resource: '*', effect: 'allow' },
+        { id: 'perm_rev_edit', action: 'edit', resource: '*', effect: 'deny' },
+        { id: 'perm_rev_write', action: 'write', resource: '*', effect: 'deny' },
+        { id: 'perm_rev_shell', action: 'shell', resource: '*', effect: 'deny' },
+      ],
+      customFields: [],
+    },
+  };
+}
+
+export function createStarterDelegationEdge(): DelegationFlowEdge {
+  return {
+    id: 'edge_starter_coder_to_reviewer',
+    source: 'node_starter_coder',
+    target: 'node_starter_reviewer',
+    type: 'delegation',
+    data: { effect: 'allow' },
+  };
+}
+
 export function createStarterSkillNodes(): OpenCodeSkillFlowNode[] {
   return [
     {
