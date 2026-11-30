@@ -32,6 +32,8 @@ export type TeamZoneColorId =
   | 'rose'
   | 'slate';
 
+export type TeamZonePatternId = 'dots' | 'stripes' | 'grid';
+
 export interface OpenCodeAgentData extends Record<string, unknown> {
   agentKey: string;
   teamId?: string;
@@ -57,6 +59,7 @@ export interface OpenCodeTeamZoneData extends Record<string, unknown> {
   teamSlug: string;
   description: string;
   colorId: TeamZoneColorId;
+  patternId?: TeamZonePatternId;
   width: number;
   height: number;
 }
@@ -77,6 +80,32 @@ export type OpenCodeShareMode = '' | 'manual' | 'auto' | 'disabled';
 
 export type OpenCodeAutoupdateMode = 'inherit' | 'true' | 'false' | 'notify';
 
+export type OpenCodeFormatterMode = 'inherit' | 'disabled' | 'custom';
+
+export interface OpenCodePolicyEntry {
+  id: string;
+  effect: 'allow' | 'deny';
+  action: string;
+  resource: string;
+}
+
+export interface OpenCodeReferenceEntry {
+  id: string;
+  alias: string;
+  sourceType: 'path' | 'repository';
+  target: string;
+  branch: string;
+  description: string;
+}
+
+export interface OpenCodeFormatterEntry {
+  id: string;
+  key: string;
+  command: string;
+  extensions: string[];
+  disabled: boolean;
+}
+
 export interface OpenCodeMcpEntry {
   id: string;
   key: string;
@@ -91,6 +120,7 @@ export interface OpenCodeProviderEntry {
   id: string;
   providerKey: string;
   name: string;
+  npm?: string;
   baseURL: string;
   envVar: string;
   models: string[];
@@ -112,8 +142,17 @@ export interface OpenCodeConfigCardData extends Record<string, unknown> {
   permissions: PermissionRule[];
   mcpServers: OpenCodeMcpEntry[];
   providers: OpenCodeProviderEntry[];
+  policies: OpenCodePolicyEntry[];
+  references: OpenCodeReferenceEntry[];
   compactionAuto: boolean | null;
+  compactionKeepTokens: number | null;
+  compactionBuffer: number | null;
+  formatterMode: OpenCodeFormatterMode;
+  formatters: OpenCodeFormatterEntry[];
+  websearchProvider: string;
+  snapshotEnabled: boolean | null;
   watcherIgnore: string[];
+  extraExperimental?: Record<string, unknown>;
   extraTopLevel?: Record<string, unknown>;
 }
 

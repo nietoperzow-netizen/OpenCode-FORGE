@@ -1,4 +1,4 @@
-# Podręcznik użytkownika — OPENCODE FORGE *(v0.10.0)*
+# Podręcznik użytkownika — OPENCODE FORGE *(v0.12.1)*
 
 **OPENCODE FORGE** to wizualny edytor środowisk **OpenCode**, w którym zamiast ręcznie składać zagnieżdżone pliki YAML i JSON, projektujesz drużyny agentów, globalne skille oraz konfigurację `opencode.json` na interaktywnym płótnie z podglądem wynikowych plików na żywo.
 
@@ -35,7 +35,7 @@ Układ okna dzieli się na **stałą ramę edytora** (zawsze dostępną niezale�
 ### A. Elementy stałe interfejsu (obecne w każdym obszarze)
 
 - **Górny pasek narzędzi** — główna belka nawigacyjna u góry ekranu:
-  - po lewej: nazwa aplikacji, numer wersji (`OPENCODE FORGE v0.10.0`) oraz kontekstowy przycisk **`Dodaj obszar zespołu`** (widoczny na płótnie **Agenci**);
+  - po lewej: nazwa aplikacji, numer wersji (`OPENCODE FORGE v0.12.1`) oraz kontekstowy przycisk **`Dodaj obszar zespołu`** (widoczny na płótnie **Agenci**);
   - w centrum: trójdzielny przełącznik przestrzeni (**`Agenci`** | **`Skille`** | **`opencode.json`**) z licznikami kart, przycisk **`Snap`** (magnes przyciągający karty do siatki `24px`, osi sąsiednich kart i stałego odstępu `24px`), **`Dopasuj`** (wyśrodkowanie widoku na wszystkie karty bieżącego obszaru) oraz **`Pomoc`** (otwiera ten podręcznik);
   - po prawej: **`Opcje`** (nowy projekt i szablony), **`Wczytaj`** (import z dysku), **`ZIP`** (szybki eksport paczki `.opencode`), **`Styl`** (wybór jednego z 3 schematów kolorystycznych interfejsu oraz domyślnego stylu avatarów dla nowych kart) i główny przycisk **`Wynik .opencode`**.
 - **Interaktywne płótno i nawigacja przestrzenna**:
@@ -69,8 +69,12 @@ Zakładka **Agenci** jest głównym miejscem projektowania zespołów AI zapisyw
 ### Obszary zespołów (`Dodaj obszar zespołu`) i wiele grup na płótnie
 
 Tylko w zakładce **Agenci** w lewej części górnego paska znajduje się przycisk **`Dodaj obszar zespołu`**. Każde kliknięcie dodaje na płótno osobny, przesuwalny i skalowalny obszar zespołu reprezentujący podfolder `.opencode/agents/<nazwa_zespołu>/`:
-- **Nagłówek obszaru** — służy jako uchwyt do przesuwania całego obszaru wraz z przypisanymi kartami; zawiera edytowalną nazwę folderu (`teamSlug`), krótki **opis obszaru zespołu**, licznik przypisanych kart, ograniczoną paletę kolorów dopasowaną do wybranego motywu oraz przycisk usunięcia (który odłącza karty do katalogu głównego bez ich kasowania).
-- **Przypisanie karty do zespołu (1 do 1)** — przeniesienie karty agenta do wnętrza obszaru zespołu przypisuje ją do tego podfolderu (`agents/<zespół>/<agent>.md`). Wyciągnięcie karty poza obszar przenosi ją z powrotem do katalogu głównego (`agents/<agent>.md`).
+- **Przesuwanie obszaru (wyłącznie za nagłówek)** — aby przesunąć obszar zespołu wraz ze wszystkimi przypisanymi do niego kartami agentów, chwyć za jego górny **nagłówek** (kursor zmienia się na wskaźnik przesuwania wyłącznie nad nagłówkiem; puste wnętrze obszaru zachowuje zwykły kursor, aby nie mylić przy zaznaczaniu kart i pracy na płótnie).
+- **Zmiana rozmiaru** — najedź kursorem na dowolną z **4 krawędzi** lub **4 narożników** obszaru (kursor zmieni się w strzałki zmiany rozmiaru), a następnie przeciągnij ramkę. Po kliknięciu i zaznaczeniu obszaru w narożnikach pojawiają się dodatkowe uchwyty, a przy włączonym trybie **`Snap`** wymiary dopasowują się do siatki `24px`.
+- **Warstwowanie i zaznaczenie** — obszar zespołu zawsze pozostaje warstwą **poniżej kart agentów** (również wtedy, gdy jest zaznaczony), dzięki czemu nigdy nie zakrywa kart. Zaznaczenie obszaru wyraźniej unosi jego ramę grubszym obramowaniem, mocniejszym cieniem oraz pełnym tłem i dolną krawędzią nagłówka (w stanie niezaznaczonym tło nagłówka jest wyciszone, pozostają widoczne same napisy i kontrolki).
+- **Kolor i wzór tła (`Paleta i wzór tła`)** — kliknij **kwadracik koloru** w prawym górnym rogu nagłówka, aby otworzyć okno wyboru jednego z **6 kolorów** dopasowanych do motywu interfejsu oraz jednego z **3 stonowanych wzorów rastra tła**: **`Kropki`** (domyślny), **`Paski`** lub **`Siatka`** (wzory zachowują czytelność również przy oddaleniu płótna do `50%`). Okno palety otwiera się w warstwie ponad kartami agentów (nad nagłówkiem lub pod nim przy górnej krawędzi ekranu), więc karty w pobliżu narożnika go nie zasłaniają.
+- **Nazwa, opis, licznik i usuwanie** — nagłówek mieści edytowalną nazwę folderu (`teamSlug`), opcjonalny **opis obszaru zespołu**, licznik przypisanych kart oraz przycisk kosza (usunięcie obszaru odłącza znajdujące się w nim karty z powrotem do katalogu głównego `.opencode/agents/` bez ich kasowania). Ustawienia koloru, wzoru, rozmiaru, pozycji i opisu zapisują się w `forge-config.json`.
+- **Przypisanie karty do zespołu (`1 do 1`)** — przeniesienie karty agenta do wnętrza obszaru zespołu przypisuje ją do tego podfolderu (`agents/<zespół>/<agent>.md`). Wyciągnięcie karty poza obszar przenosi ją z powrotem do katalogu głównego (`agents/<agent>.md`).
 - **Puste obszary zespołów** — nowo utworzony obszar bez kart rezerwuje swój katalog w **Drzewie środowiska**, w paczce `.zip` oraz przy bezpośrednim zapisie do folderu na dysku.
 
 ### Dwustrefowe płótno i zmiana trybu przez przeciągnięcie
@@ -108,9 +112,10 @@ Przeciągnięcie karty przez poziomą linię podziału automatycznie zmienia jej
   - **`disable`** (`false` / `true`) — całkowicie wyłącza agenta (przydatne także do wyłączania wbudowanych agentów OpenCode);
   - **`color` (`#hex`)** — paleta szybkich kolorów lub dowolny kod `#hex`, który wyróżnia obramowanie karty na płótnie i kolor w TUI.
 - **Macierz uprawnień (`permissions`) i Skille projektu**:
-  - klikanie przycisków narzędzi (`read`, `edit`, `write`, `shell`, `webfetch`, `grep`, `glob`, `list`, `skill`, `todowrite`) przełącza stan między `allow` → `ask` → `deny` → `—`;
-  - sekcja **`+ reguła`** pozwala dopisywać własne reguły V2 (`action`, `resource`, `effect`), np. `shell` + `git status *` → `allow`;
-  - **Skille projektu** wyświetlają listę z zakładki **Skille** w formie klikalnych tickmarków.
+  - klikanie przycisków narzędzi (`read`, `edit`, `write`, `bash`, `webfetch`, `websearch`, `grep`, `glob`, `list`, `lsp`, `skill`, `todowrite`) oraz **Strażników bezpieczeństwa** (`external_directory` — dostęp poza folder projektu, `doom_loop` — bezpiecznik 3 identycznych wywołań z rzędu) przełącza stan między `allow` → `ask` → `deny` → `—`;
+  - sekcja **`+ reguła`** pozwala dopisywać własne reguły wzorcowe (`action`, `resource`, `effect`), np. `bash` + `git status *` → `allow`;
+  - **Skille projektu** wyświetlają listę z zakładki **Skille** w formie klikalnych tickmarków;
+  - przy każdym polu i przycisku uprawnień na kartach (Agentów, Skilli i `opencode.json`) znajduje się ikona **`?`**, która po najechaniu lub kliknięciu wyświetla dymek wyjaśniający znaczenie opcji oraz jej wpływ na działanie OpenCode.
 - **Prompt Markdown i własne pola**:
   - sekcja rozwijana **Prompt Markdown** służy do pisania instrukcji zapisywanej poniżej `---` w pliku `.md`;
   - **Własne pola** pozwalają dodać dowolne dodatkowe klucze (`string`, `number`, `boolean`) do frontmattera agenta.
@@ -148,23 +153,34 @@ Każde dodanie, zmiana nazwy lub usunięcie skilla na warstwie **Skille** natych
 
 ## 5. Obszar edycji: `opencode.json`
 
-Trzecia zakładka służy do wizualnego przygotowania **globalnej konfiguracji środowiska** zgodnej ze schematem `https://opencode.ai/config.json`. Jest to warstwa opcjonalna — jeśli konfigurujesz wyłącznie pliki agentów w `agents/*.md` lub wklejasz własny plik `opencode.json`, możesz z niej w ogóle nie korzystać.
+Trzecia zakładka służy do wizualnego przygotowania **globalnej konfiguracji środowiska OpenCode v2** zgodnej ze schematem `https://opencode.ai/config.json`. Jest to warstwa opcjonalna — jeśli konfigurujesz wyłącznie pliki agentów w `agents/*.md` lub wklejasz własny plik `opencode.json`, możesz z niej w ogóle nie korzystać.
+
+Na górnym pasku HUD obszaru **opencode.json** oraz na ekranie pustego stanu znajdują się bezpośrednie linki do oficjalnej dokumentacji OpenCode (**`Dokumentacja`** → `opencode.ai/docs/config/`, **`Referencje`** → `opencode.ai/docs/references/`, **`Schema JSON`** → `opencode.ai/config.json`), a dodatkowe odnośniki do odpowiednich rozdziałów znajdziesz także wewnątrz dymków **`?`** przy sekcjach karty.
 
 ### Świadome utworzenie pierwszej karty i wiele wariantów (`ON` / `OFF`)
 
-- Gdy w projekcie nie ma jeszcze kart konfiguracji, po przejściu na zakładkę **opencode.json** pojawia się komunikat powitalny z przyciskiem **`Utwórz kartę konfiguracji opencode.json`**.
+- Gdy w projekcie nie ma jeszcze kart konfiguracji, po przejściu na zakładkę **opencode.json** pojawia się komunikat powitalny z przyciskiem **`Utwórz kartę konfiguracji opencode.json`** oraz odnośnikami do dokumentacji OpenCode v2.
 - Po utworzeniu pierwszej karty możesz dodawać i duplikować kolejne karty (przycisk **`Nowa karta opencode.json`** na pasku HUD), porównując różne profile ustawień (np. lokalny vs produkcyjny).
 - Każda karta ma przełącznik **`ON` / `OFF`** w nagłówku:
   - wszystkie karty **`ON`** są deterministycznie składane w wynikowy plik `.opencode/opencode.json`;
   - karty **`OFF`** nie trafiają do wynikowego `opencode.json`, ale nie tracą żadnych ustawień — są bezpiecznie przechowywane w `.opencode/opencode-forge/forge-config.json` oraz w pamięci sesji.
 
-### Sekcje karty konfiguracji `opencode.json`
+### Sekcje karty konfiguracji `opencode.json` (OpenCode v2)
 
-- **Ustawienia globalne i TUI** — `$schema`, domyślny `model`, `small_model`, `default_agent` (lista dostępnych agentów z płótna), `theme` (motywy TUI OpenCode), `share` (`manual` / `auto` / `disabled`), `autoupdate` oraz `compaction.auto`.
-- **Listy środowiskowe** — `instructions` (dodatkowe pliki instrukcji), `plugin` oraz `watcher.ignore` (wzorce ignorowane przez obserwator plików).
-- **Globalne uprawnienia (`permission`)** — macierz domyślnych reguł narzędzi dla całego środowiska oraz własne reguły szczegółowe.
-- **Serwery MCP (`mcp`)** — definicje serwerów lokalnych (`local`: komenda, argumenty, zmienne środowiskowe) oraz zdalnych (`remote`: adres URL, nagłówki), z indywidualnym przełącznikiem aktywności i limitem czasu.
-- **Dostawcy modeli (`provider`)** — konfiguracja własnych lub niestandardowych dostawców (nazwa, `npm` / SDK, `baseURL`, zmienne środowiskowe oraz lista modeli wraz z limitami kontekstu i wyjścia).
+Karta konfiguracji stawia na pierwszym planie opcje projektowe o realnym wpływie na pracę zespołu i środowiska, oddzielając je od ustawień lokalnych TUI (zarządzanych wewnątrz samej aplikacji OpenCode lub w `tui.json` — importowane z zewnątrz pole `theme` pozostaje zachowane pasywnie w eksporcie bez zaśmiecania karty). Dodatkowe sekcje są pogrupowane jako **zwijane panele tematyczne z licznikiem elementów**:
+
+- **Serwery MCP (`mcp`)** — definicje serwerów lokalnych (`local`: komenda, argumenty, zmienne środowiskowe) oraz zdalnych (`remote`: adres URL, nagłówki), z indywidualnym przełącznikiem aktywności i limitem czasu;
+- **Dostawcy modeli (`provider`)** — konfiguracja własnych lub niestandardowych dostawców inferencji (klucz dostawcy, nazwa, opcjonalny adapter `npm`, `baseURL`, zmienne środowiskowe klucza API oraz lista modeli wraz z limitami kontekstu i wyjścia);
+- **Uprawnienia globalne (`permission`)** — macierz domyślnych reguł narzędzi OpenCode v2 (`read`, `edit`, `write`, `bash`, `webfetch`, `websearch`, `grep`, `glob`, `list`, `lsp`, `skill`, `todowrite`), **Strażników bezpieczeństwa** (`external_directory`, `doom_loop`) oraz własnych reguł szczegółowych;
+- **Polityki dostawców LLM (`experimental.policies`)** *(zwijana, z licznikiem reguł)* — szybkie presety Spec-to-Code (**`Tylko Anthropic`**, **`Tylko OpenAI`**, **`Tylko Google`**, **`Tylko Ollama`**, **`Blokuj OpenAI`**) oraz edytor reguł `allow` / `deny` dla akcji `provider.use` i zasobów (np. `anthropic`, `openai`, `*`), pozwalający sztywno zablokować dozwolone modele LLM w zespole;
+- **Referencje wiedzy (`references`)** *(zwijana, z licznikiem referencji)* — zewnętrzne źródła wiedzy zespołu definiowane pod aliasem jako lokalny katalog (`path`) lub repozytorium Git (`repository` z opcjonalnym `branch` i `description`);
+- **Kompakcja · formatery · sieć** *(zwijana, z licznikiem aktywnych ustawień)* — ustawienia sesji OpenCode v2:
+  - **Kompakcja (`compaction`)**: `auto` (automatyczne streszczanie historii), `keep.tokens` (budżet tokenów zachowywany po kompakcji) oraz `buffer` (rezerwa tokenów wyzwalająca kompresję);
+  - **Sieć i migawki**: `websearch.provider` (np. `exa`) oraz `snapshot` (włączenie/wyłączenie migawek zmian w sesji);
+  - **Formatery kodu (`formatter`)**: tryb dziedziczenia domyślnego, całkowite wyłączenie (`false`) lub lista własnych formaterów (`command` z placeholderem `$FILE`, `extensions`, opcjonalne `disabled`);
+- **Kontekst · `plugin` · `watcher`** *(zwijana, z licznikiem)* — `instructions` (dodatkowe pliki reguł projektu), `plugin` (pakiety rozszerzeń) oraz `watcher.ignore` (wzorce ignorowane przez obserwator plików);
+- **Opcjonalne nadpisania globalne** *(domyślnie zwinięta)* — opcjonalne pola `model`, `small_model`, `default_agent`, `share`, `autoupdate` oraz `$schema`, których OpenCode często używa w oparciu o lokalny stan użytkownika (wypełniaj tylko wtedy, gdy projekt ma je sztywno wymuszać).
+- Przy każdej opcji na karcie znajduje się ikona **`?`** z dymkiem wyjaśniającym jej przeznaczenie, wpływ na działanie OpenCode oraz bezpośrednim linkiem do odpowiedniego rozdziału dokumentacji (tam, gdzie jest dostępny).
 
 ---
 

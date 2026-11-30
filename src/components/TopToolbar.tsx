@@ -85,7 +85,7 @@ export function TopToolbar({
             {t('app.title')}
           </span>
           <span className="mt-0.5 font-mono text-[10px] font-medium text-[var(--text-muted)] tabular-nums">
-            v0.10.0
+            v0.12.1
           </span>
         </div>
 

@@ -1,5 +1,5 @@
 import { ViewportPortal, useViewport } from '@xyflow/react';
-import { FileJson, Plus } from 'lucide-react';
+import { BookOpen, ExternalLink, FileJson, Plus } from 'lucide-react';
 import { useCanvasActions } from '../context/CanvasActionsContext';
 
 interface OpencodeJsonBackdropProps {
@@ -33,7 +33,7 @@ export function OpencodeJsonBackdrop({
       </ViewportPortal>
 
       <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden select-none">
-        <div className="absolute left-5 top-4 flex items-center gap-3 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)]/92 px-3 py-1.5 backdrop-blur-sm">
+        <div className="absolute left-5 top-4 flex flex-wrap items-center gap-2.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)]/92 px-3 py-1.5 backdrop-blur-sm">
           <div className="flex items-center gap-2 text-xs font-mono">
             <FileJson
               className="h-3.5 w-3.5 shrink-0"
@@ -50,7 +50,7 @@ export function OpencodeJsonBackdrop({
             </span>
             <span className="text-[var(--text-muted)]">·</span>
             <span className="text-[11px] text-[var(--text-secondary)]">
-              globalna konfiguracja środowiska
+              OpenCode v2
             </span>
             {configCount > 0 && (
               <>
@@ -72,6 +72,50 @@ export function OpencodeJsonBackdrop({
               <span>Nowa karta opencode.json</span>
             </button>
           )}
+
+          <span aria-hidden="true" className="text-[var(--border-strong)]">
+            |
+          </span>
+
+          <div className="pointer-events-auto flex items-center gap-2 font-mono text-[11px]">
+            <a
+              href="https://opencode.ai/docs/config/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-config)] hover:underline whitespace-nowrap"
+              title="Oficjalna dokumentacja konfiguracji OpenCode"
+            >
+              <BookOpen className="h-3 w-3 shrink-0" />
+              <span>Dokumentacja OpenCode</span>
+              <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+            </a>
+            <span aria-hidden="true" className="text-[var(--text-muted)]">
+              ·
+            </span>
+            <a
+              href="https://opencode.ai/docs/references/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] hover:underline whitespace-nowrap"
+              title="Referencje i opcje szczegółowe OpenCode"
+            >
+              <span>Referencje</span>
+              <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+            </a>
+            <span aria-hidden="true" className="text-[var(--text-muted)]">
+              ·
+            </span>
+            <a
+              href="https://opencode.ai/config.json"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] hover:underline whitespace-nowrap"
+              title="Oficjalny schemat JSON Schema"
+            >
+              <span>config.json</span>
+              <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+            </a>
+          </div>
         </div>
 
         <div
@@ -102,16 +146,37 @@ export function OpencodeJsonBackdrop({
                 className="text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]"
                 style={{ fontFamily: 'var(--font-display)' }}
               >
-                Przestrzeń pliku opencode.json
+                Przestrzeń pliku opencode.json (v2)
               </h2>
 
               <p className="mt-2 font-mono text-xs leading-relaxed text-[var(--text-secondary)]">
-                To płótno zostało przygotowane pod wizualny konfigurator ustawień globalnych (dostawcy modeli, MCP, domyślne uprawnienia i motywy TUI). Konfiguracja <span className="text-[var(--text-primary)]">opencode.json</span> jest opcjonalnym uzupełnieniem zarządzania agentami.
+                Konfiguruj serwery MCP, dostawców modeli, polityki blokad LLM, referencje wiedzy, kompakcję, formatery oraz globalne uprawnienia. Szczegóły każdej opcji znajdziesz w oficjalnej dokumentacji OpenCode.
               </p>
 
-              <p className="mt-2.5 font-mono text-[11px] text-[var(--text-muted)]">
-                Bieżącą zawartość <span className="text-[var(--text-primary)]">opencode.json</span> możesz podejrzeć i skopiować w panelu bocznym <span className="text-[var(--text-primary)]">Wynik .opencode</span>.
-              </p>
+              <div className="mt-3 flex items-center justify-center gap-3 font-mono text-[11px]">
+                <a
+                  href="https://opencode.ai/docs/config/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[var(--accent-config)] hover:underline"
+                >
+                  <BookOpen className="h-3 w-3" />
+                  <span>Dokumentacja OpenCode</span>
+                  <ExternalLink className="h-2.5 w-2.5" />
+                </a>
+                <span aria-hidden="true" className="text-[var(--text-muted)]">
+                  ·
+                </span>
+                <a
+                  href="https://opencode.ai/config.json"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline"
+                >
+                  <span>Schemat config.json</span>
+                  <ExternalLink className="h-2.5 w-2.5" />
+                </a>
+              </div>
 
               <button
                 type="button"

@@ -14,7 +14,11 @@ import {
   sanitizeSlug,
   sanitizeTeamPath,
 } from './opencodeAdapter';
-import { normalizeTeamZoneColorId, type ThemeId } from '../theme/palettes';
+import {
+  normalizeTeamZoneColorId,
+  normalizeTeamZonePatternId,
+  type ThemeId,
+} from '../theme/palettes';
 import type {
   DelegationFlowEdge,
   OpenCodeConfigCardData,
@@ -23,6 +27,7 @@ import type {
   OpenCodeSkillFlowNode,
   OpenCodeTeamZoneFlowNode,
   PermissionEffect,
+  TeamZonePatternId,
   WorkspaceMode,
 } from '../types/schema';
 import { createDefaultConfigCardData } from './opencodeConfigSchema';
@@ -49,6 +54,7 @@ export interface ForgeCardGroup {
   description?: string;
   nodeIds: string[];
   color?: string;
+  pattern?: TeamZonePatternId;
   x?: number;
   y?: number;
   width?: number;
@@ -240,6 +246,10 @@ export const FORGE_CONFIG_SCHEMA_OBJ = {
                 items: { type: 'string' },
               },
               color: { type: 'string' },
+              pattern: {
+                type: 'string',
+                enum: ['dots', 'stripes', 'grid'],
+              },
               x: { type: 'number' },
               y: { type: 'number' },
               width: { type: 'number' },
@@ -385,6 +395,7 @@ export function serializeForgeConfigJson(params: {
         : {}),
       nodeIds: memberRefs,
       color: zone.data.colorId,
+      pattern: normalizeTeamZonePatternId(zone.data.patternId),
       x: Math.round(zone.position.x),
       y: Math.round(zone.position.y),
       width,
@@ -531,14 +542,18 @@ function parsePersistedConfigCard(raw: unknown): OpenCodeConfigFlowNode | null {
   const permissions = Array.isArray(d.permissions)
     ? d.permissions
         .filter((p): p is Record<string, unknown> => isRecord(p))
-        .map((p, idx) => ({
-          id: typeof p.id === 'string' && p.id ? p.id : `${raw.id}_perm_${idx}`,
-          action: typeof p.action === 'string' ? p.action : '',
-          resource: typeof p.resource === 'string' && p.resource ? p.resource : '*',
-          effect: (p.effect === 'allow' || p.effect === 'ask' || p.effect === 'deny'
-            ? p.effect
-            : 'allow') as 'allow' | 'ask' | 'deny',
-        }))
+        .map((p, idx) => {
+          const rawAct = typeof p.action === 'string' ? p.action.trim() : '';
+          const action = rawAct.toLowerCase() === 'shell' ? 'bash' : rawAct;
+          return {
+            id: typeof p.id === 'string' && p.id ? p.id : `${raw.id}_perm_${idx}`,
+            action,
+            resource: typeof p.resource === 'string' && p.resource ? p.resource : '*',
+            effect: (p.effect === 'allow' || p.effect === 'ask' || p.effect === 'deny'
+              ? p.effect
+              : 'allow') as 'allow' | 'ask' | 'deny',
+          };
+        })
         .filter((p) => p.action.trim().length > 0)
     : [];
 
@@ -563,6 +578,7 @@ function parsePersistedConfigCard(raw: unknown): OpenCodeConfigFlowNode | null {
           id: typeof p.id === 'string' && p.id ? p.id : `${raw.id}_prv_${idx}`,
           providerKey: typeof p.providerKey === 'string' ? p.providerKey : '',
           name: typeof p.name === 'string' ? p.name : '',
+          ...(typeof p.npm === 'string' && p.npm.trim() ? { npm: p.npm.trim() } : {}),
           baseURL: typeof p.baseURL === 'string' ? p.baseURL : '',
           envVar: typeof p.envVar === 'string' ? p.envVar : '',
           models: sanitizeStringList(p.models),
@@ -582,6 +598,69 @@ function parsePersistedConfigCard(raw: unknown): OpenCodeConfigFlowNode | null {
       ? d.autoupdate
       : base.autoupdate;
 
+  const policies = Array.isArray(d.policies)
+    ? d.policies
+        .filter((p): p is Record<string, unknown> => isRecord(p))
+        .map((p, idx) => ({
+          id: typeof p.id === 'string' && p.id ? p.id : `${raw.id}_pol_${idx}`,
+          effect: (p.effect === 'allow' || p.effect === 'deny' ? p.effect : 'deny') as
+            | 'allow'
+            | 'deny',
+          action:
+            typeof p.action === 'string' && p.action.trim()
+              ? p.action.trim()
+              : 'provider.use',
+          resource: typeof p.resource === 'string' ? p.resource.trim() : '',
+        }))
+        .filter((p) => p.resource.length > 0)
+    : [];
+
+  const references = Array.isArray(d.references)
+    ? d.references
+        .filter((r): r is Record<string, unknown> => isRecord(r))
+        .map((r, idx) => ({
+          id: typeof r.id === 'string' && r.id ? r.id : `${raw.id}_ref_${idx}`,
+          alias: typeof r.alias === 'string' ? r.alias : '',
+          sourceType: (r.sourceType === 'path' ? 'path' : 'repository') as
+            | 'path'
+            | 'repository',
+          target: typeof r.target === 'string' ? r.target : '',
+          branch: typeof r.branch === 'string' ? r.branch : '',
+          description: typeof r.description === 'string' ? r.description : '',
+        }))
+    : [];
+
+  const formatters = Array.isArray(d.formatters)
+    ? d.formatters
+        .filter((f): f is Record<string, unknown> => isRecord(f))
+        .map((f, idx) => ({
+          id: typeof f.id === 'string' && f.id ? f.id : `${raw.id}_fmt_${idx}`,
+          key: typeof f.key === 'string' ? f.key : '',
+          command: typeof f.command === 'string' ? f.command : '',
+          extensions: sanitizeStringList(f.extensions),
+          disabled: typeof f.disabled === 'boolean' ? f.disabled : false,
+        }))
+    : [];
+
+  const formatterMode =
+    d.formatterMode === 'disabled' || d.formatterMode === 'custom'
+      ? d.formatterMode
+      : 'inherit';
+
+  const compactionKeepTokens =
+    typeof d.compactionKeepTokens === 'number' &&
+    Number.isFinite(d.compactionKeepTokens) &&
+    d.compactionKeepTokens > 0
+      ? Math.round(d.compactionKeepTokens)
+      : null;
+
+  const compactionBuffer =
+    typeof d.compactionBuffer === 'number' &&
+    Number.isFinite(d.compactionBuffer) &&
+    d.compactionBuffer > 0
+      ? Math.round(d.compactionBuffer)
+      : null;
+
   const data: OpenCodeConfigCardData = {
     label: typeof d.label === 'string' && d.label.trim() ? d.label : base.label,
     enabled: typeof d.enabled === 'boolean' ? d.enabled : true,
@@ -598,8 +677,17 @@ function parsePersistedConfigCard(raw: unknown): OpenCodeConfigFlowNode | null {
     permissions,
     mcpServers,
     providers,
+    policies,
+    references,
     compactionAuto: typeof d.compactionAuto === 'boolean' ? d.compactionAuto : null,
+    compactionKeepTokens,
+    compactionBuffer,
+    formatterMode,
+    formatters,
+    websearchProvider: typeof d.websearchProvider === 'string' ? d.websearchProvider : '',
+    snapshotEnabled: typeof d.snapshotEnabled === 'boolean' ? d.snapshotEnabled : null,
     watcherIgnore: sanitizeStringList(d.watcherIgnore),
+    extraExperimental: isRecord(d.extraExperimental) ? d.extraExperimental : undefined,
     extraTopLevel: isRecord(d.extraTopLevel) ? d.extraTopLevel : undefined,
   };
 
@@ -840,6 +928,11 @@ export function parseForgeConfigResilient(
             : {}),
           nodeIds,
           ...(typeof rawGroup.color === 'string' ? { color: rawGroup.color } : {}),
+          ...(rawGroup.pattern === 'dots' ||
+          rawGroup.pattern === 'stripes' ||
+          rawGroup.pattern === 'grid'
+            ? { pattern: rawGroup.pattern }
+            : {}),
           ...(typeof rawGroup.x === 'number' && Number.isFinite(rawGroup.x)
             ? { x: Math.round(rawGroup.x) }
             : {}),
@@ -916,6 +1009,7 @@ export function createBoundingTeamZoneForNodes(
     id?: string;
     description?: string;
     colorId?: string;
+    patternId?: TeamZonePatternId;
     x?: number;
     y?: number;
     width?: number;
@@ -949,6 +1043,7 @@ export function createBoundingTeamZoneForNodes(
     teamSlug: cleanSlug,
     description: overrides?.description ?? '',
     colorId: normalizeTeamZoneColorId(overrides?.colorId),
+    patternId: normalizeTeamZonePatternId(overrides?.patternId),
     x: overrides?.x ?? defaultX,
     y: overrides?.y ?? defaultY,
     width: overrides?.width ?? defaultWidth,
@@ -1037,6 +1132,7 @@ export function applyResilientAgentLayout(
           id: grp.id,
           description: grp.description ?? '',
           colorId: grp.color ?? existing?.data.colorId,
+          patternId: grp.pattern ?? existing?.data.patternId,
           x: grp.x ?? existing?.position.x,
           y: grp.y ?? existing?.position.y,
           width: grp.width ?? existing?.data.width,

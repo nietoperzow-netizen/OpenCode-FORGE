@@ -423,7 +423,7 @@ export function HelpManualModal({ isOpen, onClose }: HelpManualModalProps) {
               Podręcznik użytkownika
             </h2>
             <span className="hidden sm:inline font-mono text-xs text-[var(--text-muted)]">
-              · v0.10.0 · docs/manual.md
+              · v0.12.1 · docs/manual.md
             </span>
           </div>
 

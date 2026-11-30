@@ -12,7 +12,7 @@ permissions:
   - action: edit
     resource: "*"
     effect: deny
-  - action: shell
+  - action: bash
     resource: "npm audit *"
     effect: allow
 ---

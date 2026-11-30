@@ -9,7 +9,7 @@ permissions:
   - action: read
     resource: "*"
     effect: allow
-  - action: shell
+  - action: bash
     resource: "*"
     effect: allow
   - action: edit

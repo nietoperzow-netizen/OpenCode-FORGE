@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Copy,
   GripHorizontal,
-  HelpCircle,
   Maximize2,
   Minus,
   Palette,
@@ -16,6 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import { useCanvasActions } from '../context/CanvasActionsContext';
+import { HintTooltip } from './HintTooltip';
+import { AGENT_HINTS, PERMISSION_HINTS } from '../data/opencodeHints';
 import {
   getAvatarById,
   isUnknownAvatarId,
@@ -25,6 +26,7 @@ import {
 import {
   MODEL_PRESETS,
   NATIVE_OPENCODE_ACTIONS,
+  SAFETY_PERMISSION_ACTIONS,
   createId,
   resolveAgentRef,
   sanitizeSlug,
@@ -38,11 +40,6 @@ import type {
 } from '../types/schema';
 
 const EFFECT_CYCLE: Array<PermissionEffect | null> = ['allow', 'ask', 'deny', null];
-
-const HIDDEN_HELP =
-  'Ukrywa agenta w menu wyboru @ oraz na liście TUI. Agent nadal działa w tle i może być wywoływany przez delegację zadań.';
-const DISABLE_HELP =
-  'Całkowicie wyłącza agenta — nie zostanie załadowany ani uruchomiony (przydatne m.in. do blokowania domyślnych agentów).';
 
 const AGENT_COLOR_SWATCHES: Array<{ hex: string; label: string }> = [
   { hex: '#00FF41', label: 'Zielony Fosfor' },
@@ -186,7 +183,8 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
 
   const customRules = data.permissions.filter(
     (r) =>
-      !NATIVE_OPENCODE_ACTIONS.some((n) => n.action === r.action) ||
+      (!NATIVE_OPENCODE_ACTIONS.some((n) => n.action === r.action) &&
+        !SAFETY_PERMISSION_ACTIONS.some((s) => s.action === r.action)) ||
       (r.resource.trim() !== '*' && r.resource.trim() !== '')
   );
 
@@ -195,7 +193,7 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
       ...prev,
       permissions: [
         ...prev.permissions,
-        { id: createId('perm'), action: 'shell', resource: 'git status *', effect: 'allow' },
+        { id: createId('perm'), action: 'bash', resource: 'git status *', effect: 'allow' },
       ],
     }));
   };
@@ -348,6 +346,7 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
                 <span className="truncate text-[var(--text-secondary)]">
                   {fullRef}.md
                 </span>
+                <HintTooltip hint={AGENT_HINTS.agentKey} iconClassName="h-3 w-3" />
               </div>
 
               <input
@@ -389,30 +388,33 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
               />
             </div>
 
-            <div className="nodrag mt-1.5 inline-flex self-start items-center rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-0.5 font-mono text-[9px]">
-              {(['primary', 'all', 'subagent'] as const).map((m) => {
-                const active = data.mode === m;
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() =>
-                      updateCardData(id, (prev) => ({
-                        ...prev,
-                        mode: m,
-                      }))
-                    }
-                    className="rounded-[1px] px-1.5 py-0.5 uppercase leading-none transition-colors cursor-pointer"
-                    style={{
-                      backgroundColor: active ? accentSoft : 'transparent',
-                      color: active ? zoneAccent : 'var(--text-muted)',
-                      fontWeight: active ? 600 : 500,
-                    }}
-                  >
-                    {m}
-                  </button>
-                );
-              })}
+            <div className="nodrag mt-1.5 flex items-center gap-1.5">
+              <div className="inline-flex items-center rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-0.5 font-mono text-[9px]">
+                {(['primary', 'all', 'subagent'] as const).map((m) => {
+                  const active = data.mode === m;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() =>
+                        updateCardData(id, (prev) => ({
+                          ...prev,
+                          mode: m,
+                        }))
+                      }
+                      className="rounded-[1px] px-1.5 py-0.5 uppercase leading-none transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: active ? accentSoft : 'transparent',
+                        color: active ? zoneAccent : 'var(--text-muted)',
+                        fontWeight: active ? 600 : 500,
+                      }}
+                    >
+                      {m}
+                    </button>
+                  );
+                })}
+              </div>
+              <HintTooltip hint={AGENT_HINTS.mode} iconClassName="h-3 w-3" />
             </div>
           </div>
 
@@ -487,6 +489,12 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
         </div>
 
         {/* Opis agenta na pełnej szerokości poniżej całego bloku nagłówka */}
+        <div className="nodrag mt-2.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+          <span className="inline-flex items-center gap-1">
+            <span>description</span>
+            <HintTooltip hint={AGENT_HINTS.description} iconClassName="h-3 w-3" />
+          </span>
+        </div>
         <textarea
           rows={2}
           value={data.description}
@@ -515,7 +523,7 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
           }
           placeholder="description: opisz rolę agenta (nazwa + opis dobiorą avatar)..."
           aria-label="Opis agenta (description)"
-          className="nodrag mt-2.5 w-full resize-none rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 py-1.5 text-xs leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:text-[var(--text-primary)] focus:outline-none"
+          className="nodrag mt-1 w-full resize-none rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 py-1.5 text-xs leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:text-[var(--text-primary)] focus:outline-none"
         />
       </header>
 
@@ -523,7 +531,10 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
       <div className="space-y-3 border-b border-[var(--border-subtle)] px-4 py-3">
         <div>
           <div className="mb-1 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-            <span>model (provider/model)</span>
+            <span className="inline-flex items-center gap-1">
+              <span>model (provider/model)</span>
+              <HintTooltip hint={AGENT_HINTS.model} iconClassName="h-3 w-3" />
+            </span>
             {data.model && (
               <button
                 type="button"
@@ -575,7 +586,10 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
         <div className="nodrag grid grid-cols-3 gap-1.5">
           <div className="rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1.5">
             <div className="flex items-center justify-between font-mono text-[10px] text-[var(--text-muted)]">
-              <span>temp</span>
+              <span className="inline-flex items-center gap-1">
+                <span>temp</span>
+                <HintTooltip hint={AGENT_HINTS.temperature} iconClassName="h-2.5 w-2.5" />
+              </span>
               <button
                 type="button"
                 onClick={() =>
@@ -633,7 +647,10 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
 
           <div className="rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1.5">
             <div className="flex items-center justify-between font-mono text-[10px] text-[var(--text-muted)]">
-              <span>top_p</span>
+              <span className="inline-flex items-center gap-1">
+                <span>top_p</span>
+                <HintTooltip hint={AGENT_HINTS.top_p} iconClassName="h-2.5 w-2.5" />
+              </span>
               <button
                 type="button"
                 onClick={() =>
@@ -691,7 +708,10 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
 
           <div className="rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1.5">
             <div className="flex items-center justify-between font-mono text-[10px] text-[var(--text-muted)]">
-              <span>steps</span>
+              <span className="inline-flex items-center gap-1">
+                <span>steps</span>
+                <HintTooltip hint={AGENT_HINTS.steps} iconClassName="h-2.5 w-2.5" />
+              </span>
               <button
                 type="button"
                 onClick={() =>
@@ -747,7 +767,6 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
           <div className="flex items-center gap-1.5 font-mono text-[11px]">
             <button
               type="button"
-              title={HIDDEN_HELP}
               onClick={() =>
                 updateCardData(id, (prev) => ({ ...prev, hidden: !prev.hidden }))
               }
@@ -759,7 +778,7 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
             >
               <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
                 <span>hidden</span>
-                <HelpCircle className="h-3 w-3 text-[var(--text-muted)]" />
+                <HintTooltip asSpan hint={AGENT_HINTS.hidden} iconClassName="h-3 w-3" />
               </span>
               <span
                 style={{
@@ -772,7 +791,6 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
 
             <button
               type="button"
-              title={DISABLE_HELP}
               onClick={() =>
                 updateCardData(id, (prev) => ({ ...prev, disable: !prev.disable }))
               }
@@ -784,7 +802,7 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
             >
               <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
                 <span>disable</span>
-                <HelpCircle className="h-3 w-3 text-[var(--text-muted)]" />
+                <HintTooltip asSpan hint={AGENT_HINTS.disable} iconClassName="h-3 w-3" />
               </span>
               <span
                 style={{
@@ -797,7 +815,7 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
 
             <div className="relative">
               <div
-                className="flex w-28 items-center gap-1.5 rounded-[2px] border bg-[var(--surface-inset)] px-1.5 py-1"
+                className="flex w-28 items-center gap-1 rounded-[2px] border bg-[var(--surface-inset)] px-1.5 py-1"
                 style={{
                   borderColor: customHex ?? 'var(--border-subtle)',
                 }}
@@ -826,6 +844,7 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
                   aria-label="Kolor karty i TUI"
                   className="min-w-0 w-full bg-transparent text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
                 />
+                <HintTooltip hint={AGENT_HINTS.color} iconClassName="h-3 w-3" />
               </div>
 
               {showColorPalette && (
@@ -923,7 +942,10 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
       {/* Sekcja 2: Klikalna macierz uprawnień OpenCode (permissions) */}
       <div className="space-y-2.5 border-b border-[var(--border-subtle)] px-4 py-3">
         <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-          <span>permissions (kliknij: allow {'->'} ask {'->'} deny)</span>
+          <span className="inline-flex items-center gap-1">
+            <span>permissions (allow → ask → deny)</span>
+            <HintTooltip hint={AGENT_HINTS.permissionsSection} iconClassName="h-3 w-3" />
+          </span>
           <button
             type="button"
             onClick={addCustomRule}
@@ -935,7 +957,7 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
           </button>
         </div>
 
-        <div className="nodrag grid grid-cols-5 gap-1">
+        <div className="nodrag grid grid-cols-4 gap-1">
           {NATIVE_OPENCODE_ACTIONS.map((item) => {
             const effect = getWildcardEffect(item.action);
             const effectColor =
@@ -946,21 +968,24 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
                   : effect === 'deny'
                     ? 'var(--status-deny)'
                     : 'var(--text-muted)';
+            const permHint = PERMISSION_HINTS[item.action];
 
             return (
               <button
                 key={item.action}
                 type="button"
                 onClick={() => cycleNativePermission(item.action)}
-                title={`${item.label}: ${effect ?? 'domyślne (pominięte)'}`}
                 className="flex flex-col items-center rounded-[2px] border px-1 py-1 font-mono transition-colors cursor-pointer"
                 style={{
                   borderColor: effect ? effectColor : 'var(--border-subtle)',
                   backgroundColor: 'var(--surface-inset)',
                 }}
               >
-                <span className="text-[10px] text-[var(--text-primary)] truncate max-w-full">
-                  {item.label}
+                <span className="inline-flex max-w-full items-center gap-0.5 text-[10px] text-[var(--text-primary)]">
+                  <span className="truncate">{item.label}</span>
+                  {permHint && (
+                    <HintTooltip asSpan hint={permHint} iconClassName="h-2.5 w-2.5" />
+                  )}
                 </span>
                 <span
                   className="text-[9px] font-semibold uppercase"
@@ -971,6 +996,53 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
               </button>
             );
           })}
+        </div>
+
+        {/* Strażniki bezpieczeństwa OpenCode (external_directory, doom_loop) */}
+        <div className="nodrag space-y-1">
+          <div className="font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
+            Strażniki bezpieczeństwa
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {SAFETY_PERMISSION_ACTIONS.map((guard) => {
+              const effect = getWildcardEffect(guard.action);
+              const effectColor =
+                effect === 'allow'
+                  ? 'var(--status-allow)'
+                  : effect === 'ask'
+                    ? 'var(--status-ask)'
+                    : effect === 'deny'
+                      ? 'var(--status-deny)'
+                      : 'var(--text-muted)';
+              const guardHint = PERMISSION_HINTS[guard.action];
+
+              return (
+                <button
+                  key={guard.action}
+                  type="button"
+                  onClick={() => cycleNativePermission(guard.action)}
+                  className="flex items-center justify-between gap-1 rounded-[2px] border px-2 py-1 font-mono text-[10px] transition-colors cursor-pointer"
+                  style={{
+                    borderColor: effect ? effectColor : 'var(--border-subtle)',
+                    backgroundColor: 'var(--surface-inset)',
+                  }}
+                >
+                  <span className="inline-flex min-w-0 items-center gap-1 text-[var(--text-primary)]">
+                    <span className="truncate">{guard.label}</span>
+                    {guardHint && (
+                      <HintTooltip asSpan hint={guardHint} iconClassName="h-2.5 w-2.5" />
+                    )}
+                  </span>
+                  <span
+                    className="shrink-0 text-[9px] font-semibold uppercase"
+                    style={{ color: effectColor }}
+                  >
+                    {effect ?? '—'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {customRules.length > 0 && (
@@ -1034,7 +1106,10 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
       {/* Sekcja 2B: Skille projektu przypisane do agenta */}
       <div className="space-y-2 border-b border-[var(--border-subtle)] px-4 py-2.5">
         <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-          <span>Skille projektu</span>
+          <span className="inline-flex items-center gap-1">
+            <span>Skille projektu</span>
+            <HintTooltip hint={AGENT_HINTS.skillsSection} iconClassName="h-3 w-3" />
+          </span>
           <span className="tabular-nums">
             {assignedSkillCount}/{availableSkills.length}
           </span>
@@ -1083,7 +1158,7 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
       {/* Sekcja 3: Prompt systemowy (treść pliku .md) + Własne pola */}
       <div className="px-4 py-2.5 space-y-2">
         <div className="nodrag flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setShowPrompt((prev) => !prev)}
@@ -1097,29 +1172,34 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
               <span>Prompt Markdown ({data.prompt.length} zn.)</span>
             </button>
 
+            <HintTooltip hint={AGENT_HINTS.promptSection} iconClassName="h-3 w-3" />
+
             <button
               type="button"
               onClick={() => openPromptModal(id)}
               title="Otwórz edytor promptu w dużym oknie modalnym"
               aria-label="Otwórz edytor promptu w dużym oknie modalnym"
-              className="rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1 text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] cursor-pointer"
+              className="ml-0.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1 text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] cursor-pointer"
             >
               <Maximize2 className="h-3 w-3" />
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowExtra((prev) => !prev)}
-            className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-          >
-            {showExtra ? (
-              <ChevronDown className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronRight className="h-3.5 w-3.5" />
-            )}
-            <span>Własne pola ({data.customFields.length})</span>
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setShowExtra((prev) => !prev)}
+              className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              {showExtra ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" />
+              )}
+              <span>Własne pola ({data.customFields.length})</span>
+            </button>
+            <HintTooltip hint={AGENT_HINTS.customFieldsSection} iconClassName="h-3 w-3" />
+          </div>
         </div>
 
         {showPrompt && (

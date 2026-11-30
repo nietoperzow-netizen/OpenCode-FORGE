@@ -15,7 +15,7 @@ permissions:
   - action: write
     resource: "*"
     effect: allow
-  - action: shell
+  - action: bash
     resource: "*"
     effect: ask
   - action: skill

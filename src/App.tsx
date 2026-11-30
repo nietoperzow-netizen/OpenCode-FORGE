@@ -75,6 +75,7 @@ import {
   createStarterSubagentNode,
   createStarterTeamZoneNode,
   generateUniqueTeamSlug,
+  normalizePermissionRules,
   parseMarkdownTeamFiles,
   parseOpenCodeJson,
   parseSkillMarkdownFiles,
@@ -92,6 +93,7 @@ import {
   createNewConfigCardNode,
   extractGlobalBaseObject,
   hasCustomOpenCodeGlobalSettings,
+  normalizeConfigCardData,
   parseOpenCodeConfigObjectSafe,
   parseRawOpenCodeGlobalFields,
 } from './schema/opencodeConfigSchema';
@@ -250,6 +252,10 @@ function StudioWorkspace() {
           let loadedNodes: OpenCodeFlowNode[] = parsed.nodes.map((n) => ({
             ...n,
             zIndex: 10,
+            data: {
+              ...n.data,
+              permissions: normalizePermissionRules(n.data?.permissions ?? []),
+            },
           }));
           let loadedZones: OpenCodeTeamZoneFlowNode[] = [];
 
@@ -287,7 +293,12 @@ function StudioWorkspace() {
             nodes: loadedNodes,
             edges: Array.isArray(parsed.edges) ? parsed.edges : [],
             skills: parsedSkills,
-            configNodes: Array.isArray(parsed.configNodes) ? parsed.configNodes : [],
+            configNodes: Array.isArray(parsed.configNodes)
+              ? parsed.configNodes.map((c: OpenCodeConfigFlowNode) => ({
+                  ...c,
+                  data: normalizeConfigCardData(c.data),
+                }))
+              : [],
             importedBaseConfigObj:
               parsed.importedBaseConfigObj &&
               typeof parsed.importedBaseConfigObj === 'object'
@@ -893,39 +904,37 @@ function StudioWorkspace() {
 
   const addTeamZone = useCallback(() => {
     setWorkspaceMode('agents');
-    setTeamZones((zones) => {
-      const nextX =
-        zones.length === 0
-          ? -264
-          : Math.ceil(
-              Math.max(
-                ...zones.map(
-                  (z) => z.position.x + (z.measured?.width ?? z.width ?? z.data.width)
-                )
-              ) / SNAP_GRID_SIZE
-            ) *
-              SNAP_GRID_SIZE +
-            72;
-      const newZone = createNewTeamZoneNode(zones, { x: nextX, y: -504 });
-      const nextZones = [
-        ...zones.map((z) => ({ ...z, selected: false })),
-        { ...newZone, selected: true },
-      ];
-      setNodes((nds) => reconcileAgentTeamMembership(nds, nextZones));
-      requestAnimationFrame(() => {
-        setCenter(
-          newZone.position.x + newZone.data.width / 2,
-          newZone.position.y + newZone.data.height / 2,
-          { zoom: 0.68, duration: 280 }
-        );
-      });
-      showToast(
-        `Dodano obszar zespołu „${newZone.data.teamSlug}” (.opencode/agents/${newZone.data.teamSlug}/).`,
-        'success'
+    const nextX =
+      teamZones.length === 0
+        ? -264
+        : Math.ceil(
+            Math.max(
+              ...teamZones.map(
+                (z) => z.position.x + (z.measured?.width ?? z.width ?? z.data.width)
+              )
+            ) / SNAP_GRID_SIZE
+          ) *
+            SNAP_GRID_SIZE +
+          72;
+    const newZone = createNewTeamZoneNode(teamZones, { x: nextX, y: -504 });
+    const nextZones = [
+      ...teamZones.map((z) => ({ ...z, selected: false })),
+      { ...newZone, selected: true },
+    ];
+    setTeamZones(nextZones);
+    setNodes((nds) => reconcileAgentTeamMembership(nds, nextZones));
+    requestAnimationFrame(() => {
+      setCenter(
+        newZone.position.x + newZone.data.width / 2,
+        newZone.position.y + newZone.data.height / 2,
+        { zoom: 0.68, duration: 280 }
       );
-      return nextZones;
     });
-  }, [setTeamZones, setNodes, setCenter, showToast]);
+    showToast(
+      `Dodano obszar zespołu „${newZone.data.teamSlug}” (.opencode/agents/${newZone.data.teamSlug}/).`,
+      'success'
+    );
+  }, [teamZones, setTeamZones, setNodes, setCenter, showToast]);
 
   const updateTeamZoneData = useCallback(
     (zoneId: string, updater: (prev: OpenCodeTeamZoneData) => OpenCodeTeamZoneData) => {
@@ -962,24 +971,22 @@ function StudioWorkspace() {
       const nextW = Math.max(444, snapVal(rect.width));
       const nextH = Math.max(420, snapVal(rect.height));
 
-      setTeamZones((zones) => {
-        const nextZones = zones.map((z) =>
-          z.id === zoneId
-            ? {
-                ...z,
-                position: { x: nextX, y: nextY },
-                width: nextW,
-                height: nextH,
-                style: { width: nextW, height: nextH },
-                data: { ...z.data, width: nextW, height: nextH },
-              }
-            : z
-        );
-        setNodes((nds) => reconcileAgentTeamMembership(nds, nextZones));
-        return nextZones;
-      });
+      const nextZones = teamZones.map((z) =>
+        z.id === zoneId
+          ? {
+              ...z,
+              position: { x: nextX, y: nextY },
+              width: nextW,
+              height: nextH,
+              style: { width: nextW, height: nextH },
+              data: { ...z.data, width: nextW, height: nextH },
+            }
+          : z
+      );
+      setTeamZones(nextZones);
+      setNodes((nds) => reconcileAgentTeamMembership(nds, nextZones));
     },
-    [snapEnabled, setTeamZones, setNodes]
+    [snapEnabled, teamZones, setTeamZones, setNodes]
   );
 
   const deleteTeamZone = useCallback(
@@ -1251,15 +1258,21 @@ function StudioWorkspace() {
     [teamZones, setEdges]
   );
 
-  const activeCanvasNodes: CanvasNode[] = useMemo(
-    () =>
-      workspaceMode === 'skills'
-        ? skillNodes
-        : workspaceMode === 'config'
-          ? configNodes
-          : [...teamZones, ...nodes],
-    [workspaceMode, skillNodes, configNodes, teamZones, nodes]
-  );
+  const activeCanvasNodes: CanvasNode[] = useMemo(() => {
+    const withLayerZ = <T extends CanvasNode>(item: T, targetZ: number): T =>
+      item.zIndex === targetZ ? item : { ...item, zIndex: targetZ };
+
+    if (workspaceMode === 'skills') {
+      return skillNodes.map((s) => withLayerZ(s, s.selected ? 20 : 10));
+    }
+    if (workspaceMode === 'config') {
+      return configNodes.map((c) => withLayerZ(c, c.selected ? 20 : 10));
+    }
+    return [
+      ...teamZones.map((z) => withLayerZ(z, z.selected ? 0 : -1)),
+      ...nodes.map((n) => withLayerZ(n, n.selected ? 20 : 10)),
+    ];
+  }, [workspaceMode, skillNodes, configNodes, teamZones, nodes]);
   const activeCanvasEdges = workspaceMode === 'agents' ? edges : [];
 
   const handleNodeDragStart = useCallback<OnNodeDrag<CanvasNode>>(
@@ -2173,6 +2186,7 @@ function StudioWorkspace() {
             maxZoom={1.8}
             snapToGrid={snapEnabled}
             snapGrid={[SNAP_GRID_SIZE, SNAP_GRID_SIZE]}
+            elevateNodesOnSelect={false}
             deleteKeyCode={['Backspace', 'Delete']}
             proOptions={{ hideAttribution: true }}
           >

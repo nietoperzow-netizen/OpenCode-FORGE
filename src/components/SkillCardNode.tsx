@@ -13,8 +13,10 @@ import {
   X,
 } from 'lucide-react';
 import { useCanvasActions } from '../context/CanvasActionsContext';
+import { SKILL_HINTS } from '../data/opencodeHints';
 import { sanitizeSlug } from '../schema/opencodeAdapter';
 import type { OpenCodeSkillFlowNode } from '../types/schema';
+import { HintTooltip } from './HintTooltip';
 
 const SKILL_COLOR_SWATCHES: Array<{ hex: string; label: string }> = [
   { hex: '#00FF41', label: 'Zielony Fosfor' },
@@ -140,6 +142,7 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
               <span className="truncate text-[var(--text-secondary)]">
                 skills/{cleanKey}/SKILL.md
               </span>
+              <HintTooltip hint={SKILL_HINTS.skillKey} />
             </div>
 
             <input
@@ -235,6 +238,10 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
         </div>
 
         {/* Opis skilla (description) używany przez OpenCode przy wyszukiwaniu skilli */}
+        <div className="mt-2.5 flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+          <span>description</span>
+          <HintTooltip hint={SKILL_HINTS.description} />
+        </div>
         <textarea
           rows={2}
           value={data.description}
@@ -243,14 +250,17 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
           }
           placeholder="description: kiedy agent powinien użyć tego skilla..."
           aria-label="Opis skilla (description)"
-          className="nodrag cursor-text mt-2.5 w-full resize-none rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 py-1.5 text-xs leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:text-[var(--text-primary)] focus:outline-none"
+          className="nodrag cursor-text mt-1 w-full resize-none rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 py-1.5 text-xs leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:text-[var(--text-primary)] focus:outline-none"
         />
       </header>
 
       {/* Sekcja 1: Triggery wywołania */}
       <div className="space-y-2 border-b border-[var(--border-subtle)] px-4 py-3">
         <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-          <span>Triggery wywołania (triggers)</span>
+          <span className="inline-flex items-center gap-1">
+            <span>Triggery wywołania (triggers)</span>
+            <HintTooltip hint={SKILL_HINTS.triggers} />
+          </span>
           <span className="tabular-nums">{data.triggers.length}</span>
         </div>
 
@@ -328,6 +338,7 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
             >
               <Maximize2 className="h-3 w-3" />
             </button>
+            <HintTooltip hint={SKILL_HINTS.content} />
           </div>
 
           <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">

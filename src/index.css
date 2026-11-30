@@ -201,6 +201,90 @@ body,
   cursor: move;
 }
 
+.react-flow__node.react-flow__node-opencodeTeamZone,
+.react-flow__node.react-flow__node-opencodeTeamZone.selectable,
+.react-flow__node.react-flow__node-opencodeTeamZone.draggable,
+.react-flow__node.react-flow__node-opencodeTeamZone.draggable.dragging {
+  cursor: default;
+}
+
+.react-flow__node.react-flow__node-opencodeTeamZone .team-zone-drag-handle {
+  cursor: move;
+}
+
+.react-flow__node.react-flow__node-opencodeTeamZone.dragging .team-zone-drag-handle {
+  cursor: grabbing;
+}
+
+.team-zone-resizer-line {
+  z-index: 20;
+  transition: border-color 140ms ease;
+}
+
+.team-zone-resizer-line.left,
+.team-zone-resizer-line.right {
+  cursor: ew-resize;
+}
+
+.team-zone-resizer-line.top,
+.team-zone-resizer-line.bottom {
+  cursor: ns-resize;
+}
+
+.team-zone-resizer-line::after {
+  content: "";
+  position: absolute;
+  pointer-events: auto;
+  cursor: inherit;
+}
+
+.team-zone-resizer-line.left::after,
+.team-zone-resizer-line.right::after {
+  top: 0;
+  bottom: 0;
+  left: -8px;
+  width: 16px;
+}
+
+.team-zone-resizer-line.top::after,
+.team-zone-resizer-line.bottom::after {
+  left: 0;
+  right: 0;
+  top: -8px;
+  height: 16px;
+}
+
+.team-zone-resizer-line:hover {
+  border-color: var(--zone-resizer-accent, var(--accent-primary)) !important;
+}
+
+.team-zone-resizer-handle {
+  z-index: 30;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.team-zone-resizer-handle.top.left,
+.team-zone-resizer-handle.bottom.right {
+  cursor: nwse-resize;
+}
+
+.team-zone-resizer-handle.top.right,
+.team-zone-resizer-handle.bottom.left {
+  cursor: nesw-resize;
+}
+
+.team-zone-resizer-handle::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  pointer-events: auto;
+  cursor: inherit;
+}
+
+.team-zone-resizer-handle:hover {
+  opacity: 1 !important;
+}
+
 .react-flow__edges {
   z-index: 2 !important;
 }

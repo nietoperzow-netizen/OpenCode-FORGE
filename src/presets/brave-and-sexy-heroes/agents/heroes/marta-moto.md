@@ -18,7 +18,7 @@ permissions:
   - action: webfetch
     resource: "*"
     effect: allow
-  - action: shell
+  - action: bash
     resource: "*"
     effect: ask
   - action: skill

@@ -14,6 +14,7 @@ import type {
   PermissionEffect,
   PermissionRule,
   TeamZoneColorId,
+  TeamZonePatternId,
 } from '../types/schema';
 import {
   UNKNOWN_AVATAR_ID,
@@ -69,14 +70,57 @@ export const NATIVE_OPENCODE_ACTIONS: Array<{
   { action: 'read', label: 'read' },
   { action: 'edit', label: 'edit' },
   { action: 'write', label: 'write' },
-  { action: 'shell', label: 'shell' },
+  { action: 'bash', label: 'bash' },
   { action: 'webfetch', label: 'webfetch' },
+  { action: 'websearch', label: 'websearch' },
   { action: 'grep', label: 'grep' },
   { action: 'glob', label: 'glob' },
   { action: 'list', label: 'list' },
+  { action: 'lsp', label: 'lsp' },
   { action: 'skill', label: 'skill' },
   { action: 'todowrite', label: 'todowrite' },
 ];
+
+export const SAFETY_PERMISSION_ACTIONS: Array<{
+  action: string;
+  label: string;
+}> = [
+  { action: 'external_directory', label: 'external_directory' },
+  { action: 'doom_loop', label: 'doom_loop' },
+];
+
+export function normalizePermissionAction(rawAction: string): string {
+  const trimmed = rawAction.trim();
+  if (!trimmed) return '';
+  return trimmed.toLowerCase() === 'shell' ? 'bash' : trimmed;
+}
+
+export function normalizePermissionRules(rules: PermissionRule[]): PermissionRule[] {
+  const seen = new Map<string, PermissionRule>();
+  const ordered: PermissionRule[] = [];
+
+  for (const rule of rules) {
+    const action = normalizePermissionAction(rule.action);
+    if (!action) continue;
+    const resource = rule.resource.trim() || '*';
+    const key = `${action}::${resource}`;
+    const wasAlreadyBash = rule.action.trim().toLowerCase() === 'bash';
+    const existing = seen.get(key);
+
+    if (!existing) {
+      const normalized = { ...rule, action, resource };
+      seen.set(key, normalized);
+      ordered.push(normalized);
+    } else if (wasAlreadyBash) {
+      const idx = ordered.indexOf(existing);
+      const normalized = { ...rule, action, resource };
+      seen.set(key, normalized);
+      if (idx >= 0) ordered[idx] = normalized;
+    }
+  }
+
+  return ordered;
+}
 
 export const MODEL_PRESETS: string[] = [
   'anthropic/claude-sonnet-5-5#high',
@@ -193,6 +237,7 @@ export function createStarterTeamZoneNode(): OpenCodeTeamZoneFlowNode {
       teamSlug: 'team',
       description: 'Domyślny zespół startowy',
       colorId: 'phosphor',
+      patternId: 'dots',
       width: 528,
       height: 1632,
     },
@@ -205,6 +250,7 @@ export function createNewTeamZoneNode(
     teamSlug?: string;
     description?: string;
     colorId?: TeamZoneColorId;
+    patternId?: TeamZonePatternId;
     x?: number;
     y?: number;
     width?: number;
@@ -221,6 +267,7 @@ export function createNewTeamZoneNode(
     : generateUniqueTeamSlug(existingZones, `team-${idx + 1}`);
   const colorId =
     options?.colorId ?? TEAM_ZONE_COLOR_IDS[idx % TEAM_ZONE_COLOR_IDS.length];
+  const patternId: TeamZonePatternId = options?.patternId ?? 'dots';
 
   return {
     id: createId('zone'),
@@ -235,6 +282,7 @@ export function createNewTeamZoneNode(
       teamSlug,
       description: options?.description ?? '',
       colorId,
+      patternId,
       width,
       height,
     },
@@ -265,7 +313,7 @@ export function createStarterAgentNode(): OpenCodeFlowNode {
       skills: ['code-review'],
       permissions: [
         { id: 'perm_edit', action: 'edit', resource: '*', effect: 'allow' },
-        { id: 'perm_shell', action: 'shell', resource: '*', effect: 'ask' },
+        { id: 'perm_bash', action: 'bash', resource: '*', effect: 'ask' },
       ],
       customFields: [],
     },
@@ -301,7 +349,7 @@ export function createStarterSubagentNode(): OpenCodeFlowNode {
         { id: 'perm_rev_glob', action: 'glob', resource: '*', effect: 'allow' },
         { id: 'perm_rev_edit', action: 'edit', resource: '*', effect: 'deny' },
         { id: 'perm_rev_write', action: 'write', resource: '*', effect: 'deny' },
-        { id: 'perm_rev_shell', action: 'shell', resource: '*', effect: 'deny' },
+        { id: 'perm_rev_bash', action: 'bash', resource: '*', effect: 'deny' },
       ],
       customFields: [],
     },
@@ -444,7 +492,7 @@ export function createNewAgentNode(
           skills: [],
           permissions: [
             { id: createId('perm'), action: 'edit', resource: '*', effect: 'deny' },
-            { id: createId('perm'), action: 'shell', resource: '*', effect: 'deny' },
+            { id: createId('perm'), action: 'bash', resource: '*', effect: 'deny' },
           ],
           customFields: [],
         };
@@ -521,7 +569,7 @@ export function serializeToOpenCodeJson(
     const permissionObj: Record<string, unknown> = {};
 
     for (const rule of data.permissions) {
-      const action = rule.action.trim();
+      const action = normalizePermissionAction(rule.action);
       const resource = rule.resource.trim() || '*';
       if (!action) continue;
 
@@ -734,7 +782,7 @@ export function serializeAgentsToMarkdownFiles(
     }> = data.permissions
       .filter((r) => r.action.trim())
       .map((r) => ({
-        action: r.action.trim(),
+        action: normalizePermissionAction(r.action),
         resource: r.resource.trim() || '*',
         effect: r.effect,
       }));
@@ -1188,9 +1236,10 @@ export function parseOpenCodeJson(
 
     const permissions: PermissionRule[] = [];
 
-    // Obsługa `permission` (obiekt V1/V2)
     if (isRecord(obj.permission)) {
-      for (const [action, val] of Object.entries(obj.permission)) {
+      for (const [rawAction, val] of Object.entries(obj.permission)) {
+        const action = normalizePermissionAction(rawAction);
+        if (!action) continue;
         if (action === 'task') {
           if (isRecord(val)) {
             for (const [targetRef, eff] of Object.entries(val)) {
@@ -1239,7 +1288,8 @@ export function parseOpenCodeJson(
     if (Array.isArray(obj.permissions)) {
       for (const item of obj.permissions) {
         if (!isRecord(item)) continue;
-        const action = typeof item.action === 'string' ? item.action : '';
+        const action =
+          typeof item.action === 'string' ? normalizePermissionAction(item.action) : '';
         const resource = typeof item.resource === 'string' ? item.resource : '*';
         const effect = isValidEffect(item.effect) ? item.effect : 'allow';
         if (!action) continue;
@@ -1267,7 +1317,7 @@ export function parseOpenCodeJson(
         if (typeof enabled === 'boolean') {
           permissions.push({
             id: createId('perm'),
-            action: toolName,
+            action: normalizePermissionAction(toolName),
             resource: '*',
             effect: enabled ? 'allow' : 'deny',
           });
@@ -1444,7 +1494,7 @@ export function parseMarkdownTeamFiles(
 
     const flushCurrentPerm = () => {
       if (!currentPerm || !currentPerm.action) return;
-      const action = currentPerm.action.trim();
+      const action = normalizePermissionAction(currentPerm.action);
       const resource = (currentPerm.resource ?? '*').trim() || '*';
       const effect = isValidEffect(currentPerm.effect) ? currentPerm.effect : 'allow';
 

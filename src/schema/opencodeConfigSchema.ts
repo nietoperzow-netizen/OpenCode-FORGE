@@ -2,8 +2,12 @@ import type {
   OpenCodeAutoupdateMode,
   OpenCodeConfigCardData,
   OpenCodeConfigFlowNode,
+  OpenCodeFormatterEntry,
+  OpenCodeFormatterMode,
   OpenCodeMcpEntry,
+  OpenCodePolicyEntry,
   OpenCodeProviderEntry,
+  OpenCodeReferenceEntry,
   OpenCodeShareMode,
   PermissionEffect,
   PermissionRule,
@@ -12,25 +16,29 @@ import { createId, sanitizeSlug } from './opencodeAdapter';
 
 export const DEFAULT_OPENCODE_SCHEMA_URL = 'https://opencode.ai/config.json';
 
-export const GLOBAL_PERMISSION_ACTIONS = [
+export const GLOBAL_TOOL_PERMISSION_ACTIONS = [
   'read',
   'edit',
   'write',
   'bash',
   'webfetch',
+  'websearch',
   'grep',
   'glob',
   'list',
+  'lsp',
+  'skill',
+  'todowrite',
 ] as const;
 
-export const OPENCODE_TUI_THEMES = [
-  'opencode',
-  'catppuccin',
-  'dracula',
-  'gruvbox',
-  'nord',
-  'tokyonight',
-  'monokai',
+export const GLOBAL_SAFETY_PERMISSION_ACTIONS = [
+  'external_directory',
+  'doom_loop',
+] as const;
+
+export const GLOBAL_PERMISSION_ACTIONS = [
+  ...GLOBAL_TOOL_PERMISSION_ACTIONS,
+  ...GLOBAL_SAFETY_PERMISSION_ACTIONS,
 ] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -39,6 +47,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isValidEffect(val: unknown): val is PermissionEffect {
   return val === 'allow' || val === 'ask' || val === 'deny';
+}
+
+function parsePositiveIntOrNull(val: unknown): number | null {
+  return typeof val === 'number' && Number.isFinite(val) && val > 0
+    ? Math.round(val)
+    : null;
 }
 
 export function createDefaultConfigCardData(
@@ -60,10 +74,52 @@ export function createDefaultConfigCardData(
     permissions: [],
     mcpServers: [],
     providers: [],
+    policies: [],
+    references: [],
     compactionAuto: null,
+    compactionKeepTokens: null,
+    compactionBuffer: null,
+    formatterMode: 'inherit',
+    formatters: [],
+    websearchProvider: '',
+    snapshotEnabled: null,
     watcherIgnore: [],
+    extraExperimental: undefined,
     extraTopLevel: undefined,
     ...overrides,
+  };
+}
+
+export function normalizeConfigCardData(
+  raw?: Partial<OpenCodeConfigCardData> | null
+): OpenCodeConfigCardData {
+  const base = createDefaultConfigCardData();
+  if (!raw) return base;
+
+  const formatterMode: OpenCodeFormatterMode =
+    raw.formatterMode === 'disabled' || raw.formatterMode === 'custom'
+      ? raw.formatterMode
+      : 'inherit';
+
+  return {
+    ...base,
+    ...raw,
+    instructions: Array.isArray(raw.instructions) ? raw.instructions : [],
+    plugins: Array.isArray(raw.plugins) ? raw.plugins : [],
+    permissions: Array.isArray(raw.permissions) ? raw.permissions : [],
+    mcpServers: Array.isArray(raw.mcpServers) ? raw.mcpServers : [],
+    providers: Array.isArray(raw.providers) ? raw.providers : [],
+    policies: Array.isArray(raw.policies) ? raw.policies : [],
+    references: Array.isArray(raw.references) ? raw.references : [],
+    compactionKeepTokens: parsePositiveIntOrNull(raw.compactionKeepTokens),
+    compactionBuffer: parsePositiveIntOrNull(raw.compactionBuffer),
+    formatterMode,
+    formatters: Array.isArray(raw.formatters) ? raw.formatters : [],
+    websearchProvider: typeof raw.websearchProvider === 'string' ? raw.websearchProvider : '',
+    snapshotEnabled: typeof raw.snapshotEnabled === 'boolean' ? raw.snapshotEnabled : null,
+    watcherIgnore: Array.isArray(raw.watcherIgnore) ? raw.watcherIgnore : [],
+    extraExperimental: isRecord(raw.extraExperimental) ? raw.extraExperimental : undefined,
+    extraTopLevel: isRecord(raw.extraTopLevel) ? raw.extraTopLevel : undefined,
   };
 }
 
@@ -176,7 +232,6 @@ export function parseRawOpenCodeGlobalFields(
     typeof rawObj.small_model === 'string' ? rawObj.small_model.trim() : '';
   const defaultAgent =
     typeof rawObj.default_agent === 'string' ? rawObj.default_agent.trim() : '';
-  const theme = typeof rawObj.theme === 'string' ? rawObj.theme.trim() : '';
 
   const share: OpenCodeShareMode =
     rawObj.share === 'manual' ||
@@ -206,9 +261,14 @@ export function parseRawOpenCodeGlobalFields(
         .map((s) => s.trim())
     : [];
 
+  const normalizeAction = (act: string): string =>
+    act.trim().toLowerCase() === 'shell' ? 'bash' : act.trim();
+
   const permissions: PermissionRule[] = [];
   if (isRecord(rawObj.permission)) {
-    for (const [action, val] of Object.entries(rawObj.permission)) {
+    for (const [rawAction, val] of Object.entries(rawObj.permission)) {
+      const action = normalizeAction(rawAction);
+      if (!action) continue;
       if (isValidEffect(val)) {
         permissions.push({
           id: createId('perm'),
@@ -233,7 +293,8 @@ export function parseRawOpenCodeGlobalFields(
   if (Array.isArray(rawObj.permissions)) {
     for (const item of rawObj.permissions) {
       if (!isRecord(item)) continue;
-      const action = typeof item.action === 'string' ? item.action.trim() : '';
+      const action =
+        typeof item.action === 'string' ? normalizeAction(item.action) : '';
       const resource =
         typeof item.resource === 'string' && item.resource.trim()
           ? item.resource.trim()
@@ -288,13 +349,18 @@ export function parseRawOpenCodeGlobalFields(
     for (const [providerKey, val] of Object.entries(rawProviderMap)) {
       if (!isRecord(val)) continue;
       const name = typeof val.name === 'string' ? val.name : '';
+      const npm = typeof val.npm === 'string' ? val.npm : '';
       const options = isRecord(val.options)
         ? val.options
         : isRecord(val.settings)
           ? val.settings
           : null;
       const baseURL =
-        options && typeof options.baseURL === 'string' ? options.baseURL : '';
+        typeof val.baseURL === 'string'
+          ? val.baseURL
+          : options && typeof options.baseURL === 'string'
+            ? options.baseURL
+            : '';
       const envVar =
         Array.isArray(val.env) && typeof val.env[0] === 'string' ? val.env[0] : '';
       const models = isRecord(val.models) ? Object.keys(val.models) : [];
@@ -303,6 +369,7 @@ export function parseRawOpenCodeGlobalFields(
         id: createId('prv'),
         providerKey,
         name,
+        ...(npm ? { npm } : {}),
         baseURL,
         envVar,
         models,
@@ -310,10 +377,120 @@ export function parseRawOpenCodeGlobalFields(
     }
   }
 
+  const policies: OpenCodePolicyEntry[] = [];
+  let extraExperimental: Record<string, unknown> | undefined;
+  if (isRecord(rawObj.experimental)) {
+    const restExp: Record<string, unknown> = {};
+    for (const [expKey, expVal] of Object.entries(rawObj.experimental)) {
+      if (expKey === 'policies' && Array.isArray(expVal)) {
+        for (const item of expVal) {
+          if (!isRecord(item)) continue;
+          const effect = item.effect === 'allow' || item.effect === 'deny' ? item.effect : null;
+          const action = typeof item.action === 'string' && item.action.trim()
+            ? item.action.trim()
+            : 'provider.use';
+          const resource = typeof item.resource === 'string' ? item.resource.trim() : '';
+          if (effect && resource) {
+            policies.push({
+              id: createId('pol'),
+              effect,
+              action,
+              resource,
+            });
+          }
+        }
+      } else {
+        restExp[expKey] = expVal;
+      }
+    }
+    if (Object.keys(restExp).length > 0) {
+      extraExperimental = restExp;
+    }
+  }
+
+  const references: OpenCodeReferenceEntry[] = [];
+  if (isRecord(rawObj.references)) {
+    for (const [alias, val] of Object.entries(rawObj.references)) {
+      if (typeof val === 'string' && val.trim()) {
+        const trimmed = val.trim();
+        const isLocal =
+          trimmed.startsWith('.') || trimmed.startsWith('/') || trimmed.startsWith('~');
+        references.push({
+          id: createId('ref'),
+          alias,
+          sourceType: isLocal ? 'path' : 'repository',
+          target: trimmed,
+          branch: '',
+          description: '',
+        });
+      } else if (isRecord(val)) {
+        const hasPath = typeof val.path === 'string' && val.path.trim().length > 0;
+        const hasRepo =
+          typeof val.repository === 'string' && val.repository.trim().length > 0;
+        if (!hasPath && !hasRepo) continue;
+        references.push({
+          id: createId('ref'),
+          alias,
+          sourceType: hasPath ? 'path' : 'repository',
+          target: hasPath
+            ? (val.path as string).trim()
+            : (val.repository as string).trim(),
+          branch: typeof val.branch === 'string' ? val.branch.trim() : '',
+          description: typeof val.description === 'string' ? val.description.trim() : '',
+        });
+      }
+    }
+  }
+
+  const compactionObj = isRecord(rawObj.compaction) ? rawObj.compaction : null;
   const compactionAuto =
-    isRecord(rawObj.compaction) && typeof rawObj.compaction.auto === 'boolean'
-      ? rawObj.compaction.auto
+    compactionObj && typeof compactionObj.auto === 'boolean'
+      ? compactionObj.auto
       : null;
+  const compactionKeepTokens =
+    compactionObj && isRecord(compactionObj.keep)
+      ? parsePositiveIntOrNull(compactionObj.keep.tokens)
+      : null;
+  const compactionBuffer = compactionObj
+    ? parsePositiveIntOrNull(compactionObj.buffer)
+    : null;
+
+  let formatterMode: OpenCodeFormatterMode = 'inherit';
+  const formatters: OpenCodeFormatterEntry[] = [];
+  if (rawObj.formatter === false) {
+    formatterMode = 'disabled';
+  } else if (isRecord(rawObj.formatter)) {
+    formatterMode = 'custom';
+    for (const [key, val] of Object.entries(rawObj.formatter)) {
+      if (!isRecord(val)) continue;
+      const command = Array.isArray(val.command)
+        ? val.command.filter((c): c is string => typeof c === 'string').join(' ')
+        : typeof val.command === 'string'
+          ? val.command
+          : '';
+      const extensions = Array.isArray(val.extensions)
+        ? val.extensions
+            .filter((e): e is string => typeof e === 'string' && Boolean(e.trim()))
+            .map((e) => e.trim())
+        : [];
+      const disabled = typeof val.disabled === 'boolean' ? val.disabled : false;
+      formatters.push({
+        id: createId('fmt'),
+        key,
+        command,
+        extensions,
+        disabled,
+      });
+    }
+  }
+
+  const websearchProvider =
+    isRecord(rawObj.websearch) && typeof rawObj.websearch.provider === 'string'
+      ? rawObj.websearch.provider.trim()
+      : '';
+
+  const snapshotEnabled =
+    typeof rawObj.snapshot === 'boolean' ? rawObj.snapshot : null;
 
   const watcherIgnore =
     isRecord(rawObj.watcher) && Array.isArray(rawObj.watcher.ignore)
@@ -327,7 +504,6 @@ export function parseRawOpenCodeGlobalFields(
     'model',
     'small_model',
     'default_agent',
-    'theme',
     'share',
     'autoupdate',
     'instructions',
@@ -337,7 +513,12 @@ export function parseRawOpenCodeGlobalFields(
     'mcp',
     'provider',
     'providers',
+    'experimental',
+    'references',
     'compaction',
+    'formatter',
+    'websearch',
+    'snapshot',
     'watcher',
     'agent',
     'agents',
@@ -355,7 +536,7 @@ export function parseRawOpenCodeGlobalFields(
     model,
     smallModel,
     defaultAgent,
-    theme,
+    theme: '',
     share,
     autoupdate,
     instructions,
@@ -363,8 +544,17 @@ export function parseRawOpenCodeGlobalFields(
     permissions,
     mcpServers,
     providers,
+    policies,
+    references,
     compactionAuto,
+    compactionKeepTokens,
+    compactionBuffer,
+    formatterMode,
+    formatters,
+    websearchProvider,
+    snapshotEnabled,
     watcherIgnore,
+    extraExperimental,
     extraTopLevel: Object.keys(extraTopLevel).length > 0 ? extraTopLevel : undefined,
   };
 }
@@ -423,10 +613,14 @@ export function composeOpenCodeConfigObject(
   let model = '';
   let smallModel = '';
   let defaultAgent = '';
-  let theme = '';
   let share: OpenCodeShareMode = '';
   let autoupdate: OpenCodeAutoupdateMode = 'inherit';
   let compactionAuto: boolean | null = null;
+  let compactionKeepTokens: number | null = null;
+  let compactionBuffer: number | null = null;
+  let formatterMode: OpenCodeFormatterMode = 'inherit';
+  let websearchProvider = '';
+  let snapshotEnabled: boolean | null = null;
 
   const instructions: string[] = [];
   const plugins: string[] = [];
@@ -434,6 +628,10 @@ export function composeOpenCodeConfigObject(
   const permissionOut: Record<string, PermissionEffect | Record<string, PermissionEffect>> = {};
   const mcpOut: Record<string, Record<string, unknown>> = {};
   const providerOut: Record<string, Record<string, unknown>> = {};
+  const policiesOut: Array<{ effect: 'allow' | 'deny'; action: string; resource: string }> = [];
+  const referencesOut: Record<string, Record<string, unknown>> = {};
+  const formatterOut: Record<string, Record<string, unknown>> = {};
+  const experimentalMerged: Record<string, unknown> = {};
   const extraMerged: Record<string, unknown> = {};
 
   const pushUnique = (target: string[], items: string[]) => {
@@ -446,27 +644,39 @@ export function composeOpenCodeConfigObject(
   };
 
   for (const node of enabledCards) {
-    const d = node.data;
+    const d = normalizeConfigCardData(node.data);
     if (d.extraTopLevel && isRecord(d.extraTopLevel)) {
       for (const [k, v] of Object.entries(d.extraTopLevel)) {
         extraMerged[k] = v;
+      }
+    }
+    if (d.extraExperimental && isRecord(d.extraExperimental)) {
+      for (const [k, v] of Object.entries(d.extraExperimental)) {
+        if (k !== 'policies') {
+          experimentalMerged[k] = v;
+        }
       }
     }
     if (d.schemaUrl.trim()) schemaUrl = d.schemaUrl.trim();
     if (d.model.trim()) model = d.model.trim();
     if (d.smallModel.trim()) smallModel = d.smallModel.trim();
     if (d.defaultAgent.trim()) defaultAgent = d.defaultAgent.trim();
-    if (d.theme.trim()) theme = d.theme.trim();
     if (d.share) share = d.share;
     if (d.autoupdate !== 'inherit') autoupdate = d.autoupdate;
     if (d.compactionAuto !== null) compactionAuto = d.compactionAuto;
+    if (d.compactionKeepTokens !== null) compactionKeepTokens = d.compactionKeepTokens;
+    if (d.compactionBuffer !== null) compactionBuffer = d.compactionBuffer;
+    if (d.formatterMode !== 'inherit') formatterMode = d.formatterMode;
+    if (d.websearchProvider.trim()) websearchProvider = d.websearchProvider.trim();
+    if (d.snapshotEnabled !== null) snapshotEnabled = d.snapshotEnabled;
 
     pushUnique(instructions, d.instructions);
     pushUnique(plugins, d.plugins);
     pushUnique(watcherIgnore, d.watcherIgnore);
 
     for (const perm of d.permissions) {
-      const action = perm.action.trim();
+      const rawAction = perm.action.trim();
+      const action = rawAction.toLowerCase() === 'shell' ? 'bash' : rawAction;
       if (!action) continue;
       const resource = perm.resource.trim() || '*';
       if (resource === '*') {
@@ -516,6 +726,7 @@ export function composeOpenCodeConfigObject(
       if (!key) continue;
       const entry: Record<string, unknown> = {};
       if (prov.name.trim()) entry.name = prov.name.trim();
+      if (prov.npm && prov.npm.trim()) entry.npm = prov.npm.trim();
       if (prov.envVar.trim()) entry.env = [prov.envVar.trim()];
       if (prov.baseURL.trim()) {
         entry.options = { baseURL: prov.baseURL.trim() };
@@ -534,6 +745,53 @@ export function composeOpenCodeConfigObject(
       }
       providerOut[key] = entry;
     }
+
+    for (const pol of d.policies) {
+      const action = pol.action.trim() || 'provider.use';
+      const resource = pol.resource.trim();
+      if (!resource) continue;
+      const exists = policiesOut.some(
+        (p) => p.effect === pol.effect && p.action === action && p.resource === resource
+      );
+      if (!exists) {
+        policiesOut.push({
+          effect: pol.effect,
+          action,
+          resource,
+        });
+      }
+    }
+
+    for (const ref of d.references) {
+      const alias = sanitizeSlug(ref.alias, '');
+      const target = ref.target.trim();
+      if (!alias || !target) continue;
+      const entry: Record<string, unknown> =
+        ref.sourceType === 'path'
+          ? { path: target }
+          : { repository: target };
+      if (ref.sourceType === 'repository' && ref.branch.trim()) {
+        entry.branch = ref.branch.trim();
+      }
+      if (ref.description.trim()) {
+        entry.description = ref.description.trim();
+      }
+      referencesOut[alias] = entry;
+    }
+
+    if (d.formatterMode === 'custom') {
+      for (const fmt of d.formatters) {
+        const key = sanitizeSlug(fmt.key, '');
+        if (!key) continue;
+        const entry: Record<string, unknown> = {};
+        const cmdParts = fmt.command.trim().split(/\s+/).filter(Boolean);
+        if (cmdParts.length > 0) entry.command = cmdParts;
+        const exts = fmt.extensions.map((e) => e.trim()).filter(Boolean);
+        if (exts.length > 0) entry.extensions = exts;
+        if (fmt.disabled) entry.disabled = true;
+        formatterOut[key] = entry;
+      }
+    }
   }
 
   const out: Record<string, unknown> = {
@@ -544,7 +802,6 @@ export function composeOpenCodeConfigObject(
   if (model) out.model = model;
   if (smallModel) out.small_model = smallModel;
   if (defaultAgent) out.default_agent = defaultAgent;
-  if (theme) out.theme = theme;
   if (share) out.share = share;
   if (autoupdate === 'true') out.autoupdate = true;
   else if (autoupdate === 'false') out.autoupdate = false;
@@ -552,11 +809,39 @@ export function composeOpenCodeConfigObject(
 
   if (instructions.length > 0) out.instructions = instructions;
   if (plugins.length > 0) out.plugin = plugins;
-  if (compactionAuto !== null) {
-    out.compaction = { auto: compactionAuto };
+
+  if (
+    compactionAuto !== null ||
+    compactionKeepTokens !== null ||
+    compactionBuffer !== null
+  ) {
+    const compactionObj: Record<string, unknown> = {};
+    if (compactionAuto !== null) compactionObj.auto = compactionAuto;
+    if (compactionKeepTokens !== null) {
+      compactionObj.keep = { tokens: compactionKeepTokens };
+    }
+    if (compactionBuffer !== null) compactionObj.buffer = compactionBuffer;
+    out.compaction = compactionObj;
   }
+
+  if (formatterMode === 'disabled') {
+    out.formatter = false;
+  } else if (formatterMode === 'custom' && Object.keys(formatterOut).length > 0) {
+    out.formatter = formatterOut;
+  }
+
+  if (websearchProvider) {
+    out.websearch = { provider: websearchProvider };
+  }
+  if (snapshotEnabled !== null) {
+    out.snapshot = snapshotEnabled;
+  }
+
   if (watcherIgnore.length > 0) {
     out.watcher = { ignore: watcherIgnore };
+  }
+  if (Object.keys(referencesOut).length > 0) {
+    out.references = referencesOut;
   }
   if (Object.keys(permissionOut).length > 0) {
     out.permission = permissionOut;
@@ -566,6 +851,12 @@ export function composeOpenCodeConfigObject(
   }
   if (Object.keys(providerOut).length > 0) {
     out.provider = providerOut;
+  }
+  if (policiesOut.length > 0) {
+    experimentalMerged.policies = policiesOut;
+  }
+  if (Object.keys(experimentalMerged).length > 0) {
+    out.experimental = experimentalMerged;
   }
 
   return out;
