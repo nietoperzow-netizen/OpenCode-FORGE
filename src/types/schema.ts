@@ -24,8 +24,17 @@ export interface CustomField {
 
 export type WorkspaceMode = 'agents' | 'skills' | 'config';
 
+export type TeamZoneColorId =
+  | 'phosphor'
+  | 'emerald'
+  | 'cyan'
+  | 'amber'
+  | 'rose'
+  | 'slate';
+
 export interface OpenCodeAgentData extends Record<string, unknown> {
   agentKey: string;
+  teamId?: string;
   avatarId?: string;
   mode: AgentMode;
   description: string;
@@ -43,6 +52,16 @@ export interface OpenCodeAgentData extends Record<string, unknown> {
 }
 
 export type OpenCodeFlowNode = Node<OpenCodeAgentData, 'opencodeAgent'>;
+
+export interface OpenCodeTeamZoneData extends Record<string, unknown> {
+  teamSlug: string;
+  description: string;
+  colorId: TeamZoneColorId;
+  width: number;
+  height: number;
+}
+
+export type OpenCodeTeamZoneFlowNode = Node<OpenCodeTeamZoneData, 'opencodeTeamZone'>;
 
 export interface OpenCodeSkillData extends Record<string, unknown> {
   skillKey: string;

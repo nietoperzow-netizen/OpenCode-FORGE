@@ -6,13 +6,23 @@ import {
   normalizeLocalePreference,
 } from '../i18n';
 import type { LocalePreference } from '../i18n/types';
-import { resolveAgentRef, sanitizeSlug, sanitizeTeamPath } from './opencodeAdapter';
-import type { ThemeId } from '../theme/palettes';
+import {
+  buildAgentTeamSlugMap,
+  createId,
+  createNewTeamZoneNode,
+  resolveAgentRef,
+  sanitizeSlug,
+  sanitizeTeamPath,
+} from './opencodeAdapter';
+import { normalizeTeamZoneColorId, type ThemeId } from '../theme/palettes';
 import type {
+  DelegationFlowEdge,
   OpenCodeConfigCardData,
   OpenCodeConfigFlowNode,
   OpenCodeFlowNode,
   OpenCodeSkillFlowNode,
+  OpenCodeTeamZoneFlowNode,
+  PermissionEffect,
   WorkspaceMode,
 } from '../types/schema';
 import { createDefaultConfigCardData } from './opencodeConfigSchema';
@@ -36,8 +46,21 @@ export interface ForgeCanvasNote {
 export interface ForgeCardGroup {
   id: string;
   label: string;
+  description?: string;
   nodeIds: string[];
   color?: string;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+}
+
+export interface ForgeGroupEdge {
+  id: string;
+  source: string;
+  targetGroupId: string;
+  targetHandle?: string;
+  effect: PermissionEffect;
 }
 
 export interface PersistedForgeConfigCard {
@@ -68,6 +91,7 @@ export interface ForgeConfigFile {
   annotations: {
     notes: ForgeCanvasNote[];
     groups: ForgeCardGroup[];
+    groupEdges?: ForgeGroupEdge[];
   };
 }
 
@@ -203,18 +227,41 @@ export const FORGE_CONFIG_SCHEMA_OBJ = {
         },
         groups: {
           type: 'array',
-          description: 'Named card groups on canvas (planned).',
+          description: 'Spatial team zones on the Agents canvas.',
           items: {
             type: 'object',
             required: ['id', 'label', 'nodeIds'],
             properties: {
               id: { type: 'string' },
               label: { type: 'string' },
+              description: { type: 'string' },
               nodeIds: {
                 type: 'array',
                 items: { type: 'string' },
               },
               color: { type: 'string' },
+              x: { type: 'number' },
+              y: { type: 'number' },
+              width: { type: 'number' },
+              height: { type: 'number' },
+            },
+          },
+        },
+        groupEdges: {
+          type: 'array',
+          description: 'Delegation edges connecting supervisors to team zones.',
+          items: {
+            type: 'object',
+            required: ['id', 'source', 'targetGroupId', 'effect'],
+            properties: {
+              id: { type: 'string' },
+              source: { type: 'string' },
+              targetGroupId: { type: 'string' },
+              targetHandle: { type: 'string' },
+              effect: {
+                type: 'string',
+                enum: ['allow', 'ask', 'deny'],
+              },
             },
           },
         },
@@ -264,15 +311,28 @@ export function serializeForgeConfigJson(params: {
   workspaceMode: WorkspaceMode;
   snapEnabled: boolean;
   snapGap: number;
-  teamName: string;
+  teamZones?: OpenCodeTeamZoneFlowNode[];
+  teamName?: string;
   locale?: LocalePreference;
   agentNodes: OpenCodeFlowNode[];
+  edges?: DelegationFlowEdge[];
   skillNodes: OpenCodeSkillFlowNode[];
   configNodes?: OpenCodeConfigFlowNode[];
 }): string {
+  const teamZones = params.teamZones ?? [];
+  const teamSlugMap = buildAgentTeamSlugMap(params.agentNodes, teamZones);
+  const zoneIds = new Set(teamZones.map((z) => z.id));
+
+  const getEffectiveTeamSlug = (node: OpenCodeFlowNode): string =>
+    teamZones.length > 0
+      ? teamSlugMap.get(node.id) ?? ''
+      : sanitizeTeamPath(params.teamName ?? '');
+
   const agentsLayout: Record<string, ForgeNodePosition> = {};
+  const nodeRefById = new Map<string, string>();
   for (const node of params.agentNodes) {
-    const key = resolveAgentRef(node.data.agentKey, params.teamName);
+    const key = resolveAgentRef(node.data.agentKey, getEffectiveTeamSlug(node));
+    nodeRefById.set(node.id, key);
     agentsLayout[key] = {
       x: Math.round(node.position.x),
       y: Math.round(node.position.y),
@@ -306,10 +366,46 @@ export function serializeForgeConfigJson(params: {
   const agentAvatars: Record<string, string> = {};
   for (const node of params.agentNodes) {
     if (!isUnknownAvatarId(node.data.avatarId) && node.data.avatarId) {
-      const key = resolveAgentRef(node.data.agentKey, params.teamName);
+      const key = resolveAgentRef(node.data.agentKey, getEffectiveTeamSlug(node));
       agentAvatars[key] = node.data.avatarId;
     }
   }
+
+  const persistedGroups: ForgeCardGroup[] = teamZones.map((zone) => {
+    const memberRefs = params.agentNodes
+      .filter((n) => n.data.teamId === zone.id)
+      .map((n) => nodeRefById.get(n.id) ?? n.id);
+    const width = Math.round(zone.measured?.width ?? zone.width ?? zone.data.width);
+    const height = Math.round(zone.measured?.height ?? zone.height ?? zone.data.height);
+    return {
+      id: zone.id,
+      label: sanitizeTeamPath(zone.data.teamSlug) || 'team',
+      ...(zone.data.description.trim()
+        ? { description: zone.data.description.trim() }
+        : {}),
+      nodeIds: memberRefs,
+      color: zone.data.colorId,
+      x: Math.round(zone.position.x),
+      y: Math.round(zone.position.y),
+      width,
+      height,
+    };
+  });
+
+  const persistedGroupEdges: ForgeGroupEdge[] = (params.edges ?? [])
+    .filter((edge) => zoneIds.has(edge.target))
+    .map((edge) => ({
+      id: edge.id,
+      source: nodeRefById.get(edge.source) ?? edge.source,
+      targetGroupId: edge.target,
+      ...(edge.targetHandle ? { targetHandle: edge.targetHandle } : {}),
+      effect: edge.data?.effect ?? 'allow',
+    }));
+
+  const legacySummaryTeam =
+    teamZones.length === 1
+      ? sanitizeTeamPath(teamZones[0].data.teamSlug)
+      : sanitizeTeamPath(params.teamName ?? '');
 
   const config: ForgeConfigFile = {
     $schema: './forge-config.schema.json',
@@ -320,7 +416,7 @@ export function serializeForgeConfigJson(params: {
       workspaceMode: params.workspaceMode,
       snapEnabled: params.snapEnabled,
       snapGap: params.snapGap,
-      teamName: params.teamName,
+      teamName: legacySummaryTeam,
       locale: params.locale ?? 'auto',
     },
     layout: {
@@ -334,7 +430,8 @@ export function serializeForgeConfigJson(params: {
     ...(Object.keys(agentAvatars).length > 0 ? { agentAvatars } : {}),
     annotations: {
       notes: [],
-      groups: [],
+      groups: persistedGroups,
+      ...(persistedGroupEdges.length > 0 ? { groupEdges: persistedGroupEdges } : {}),
     },
   };
 
@@ -361,6 +458,8 @@ export interface ParsedForgeConfigData {
   configLayout: Record<string, ForgeNodePosition>;
   configCards: OpenCodeConfigFlowNode[];
   agentAvatars: Record<string, string>;
+  groups: ForgeCardGroup[];
+  groupEdges: ForgeGroupEdge[];
 }
 
 export interface ParsedForgeConfigResult {
@@ -529,6 +628,8 @@ export function parseForgeConfigResilient(
     configLayout: {},
     configCards: [],
     agentAvatars: {},
+    groups: [],
+    groupEdges: [],
   };
 
   if (rawText === null || rawText === undefined) {
@@ -572,6 +673,8 @@ export function parseForgeConfigResilient(
     configLayout: {},
     configCards: [],
     agentAvatars: {},
+    groups: [],
+    groupEdges: [],
   };
   let appliedCount = 0;
   let ignoredCount = 0;
@@ -711,6 +814,80 @@ export function parseForgeConfigResilient(
     }
   }
 
+  if (isRecord(parsed.annotations)) {
+    const ann = parsed.annotations;
+    if (Array.isArray(ann.groups)) {
+      for (const rawGroup of ann.groups) {
+        if (!isRecord(rawGroup) || typeof rawGroup.label !== 'string') {
+          ignoredCount += 1;
+          continue;
+        }
+        const label = sanitizeTeamPath(rawGroup.label);
+        if (!label) {
+          ignoredCount += 1;
+          continue;
+        }
+        const id =
+          typeof rawGroup.id === 'string' && rawGroup.id.trim()
+            ? rawGroup.id.trim()
+            : createId('zone');
+        const nodeIds = sanitizeStringList(rawGroup.nodeIds);
+        data.groups.push({
+          id,
+          label,
+          ...(typeof rawGroup.description === 'string'
+            ? { description: rawGroup.description }
+            : {}),
+          nodeIds,
+          ...(typeof rawGroup.color === 'string' ? { color: rawGroup.color } : {}),
+          ...(typeof rawGroup.x === 'number' && Number.isFinite(rawGroup.x)
+            ? { x: Math.round(rawGroup.x) }
+            : {}),
+          ...(typeof rawGroup.y === 'number' && Number.isFinite(rawGroup.y)
+            ? { y: Math.round(rawGroup.y) }
+            : {}),
+          ...(typeof rawGroup.width === 'number' && Number.isFinite(rawGroup.width)
+            ? { width: Math.max(444, Math.round(rawGroup.width)) }
+            : {}),
+          ...(typeof rawGroup.height === 'number' && Number.isFinite(rawGroup.height)
+            ? { height: Math.max(420, Math.round(rawGroup.height)) }
+            : {}),
+        });
+        appliedCount += 1;
+      }
+    }
+
+    if (Array.isArray(ann.groupEdges)) {
+      for (const rawEdge of ann.groupEdges) {
+        if (
+          !isRecord(rawEdge) ||
+          typeof rawEdge.source !== 'string' ||
+          typeof rawEdge.targetGroupId !== 'string'
+        ) {
+          ignoredCount += 1;
+          continue;
+        }
+        const eff: PermissionEffect =
+          rawEdge.effect === 'allow' || rawEdge.effect === 'ask' || rawEdge.effect === 'deny'
+            ? rawEdge.effect
+            : 'allow';
+        data.groupEdges.push({
+          id:
+            typeof rawEdge.id === 'string' && rawEdge.id.trim()
+              ? rawEdge.id.trim()
+              : createId('edge'),
+          source: rawEdge.source,
+          targetGroupId: rawEdge.targetGroupId,
+          ...(typeof rawEdge.targetHandle === 'string'
+            ? { targetHandle: rawEdge.targetHandle }
+            : {}),
+          effect: eff,
+        });
+        appliedCount += 1;
+      }
+    }
+  }
+
   if (appliedCount === 0) {
     return {
       status: 'empty_or_unrecognized',
@@ -729,63 +906,259 @@ export function parseForgeConfigResilient(
 }
 
 /**
- * Nakłada odczytane z `forge-config.json` współrzędne na wczytane karty agentów,
- * zachowując domyślny auto-layout dla kart nieobecnych w pliku konfiguracyjnym.
+ * Buduje otaczający obszar zespołu wokół podanych kart (np. przy migracji starszych plików z pojedynczym teamName).
+ */
+export function createBoundingTeamZoneForNodes(
+  nodes: OpenCodeFlowNode[],
+  teamSlug: string,
+  existingZones: OpenCodeTeamZoneFlowNode[] = [],
+  overrides?: {
+    id?: string;
+    description?: string;
+    colorId?: string;
+    x?: number;
+    y?: number;
+    width?: number;
+    height?: number;
+  }
+): OpenCodeTeamZoneFlowNode {
+  const cleanSlug = sanitizeTeamPath(teamSlug) || 'team';
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+
+  for (const n of nodes) {
+    minX = Math.min(minX, n.position.x);
+    minY = Math.min(minY, n.position.y);
+    maxX = Math.max(maxX, n.position.x + 396);
+    maxY = Math.max(maxY, n.position.y + 480);
+  }
+
+  const hasNodes = nodes.length > 0 && Number.isFinite(minX);
+  const defaultX = hasNodes ? Math.floor((minX - 66) / 24) * 24 : -264;
+  const defaultY = hasNodes ? Math.floor((minY - 96) / 24) * 24 : -504;
+  const defaultWidth = hasNodes
+    ? Math.max(528, Math.ceil((maxX - defaultX + 66) / 24) * 24)
+    : 528;
+  const defaultHeight = hasNodes
+    ? Math.max(960, Math.ceil((maxY - defaultY + 72) / 24) * 24)
+    : 1008;
+
+  const baseZone = createNewTeamZoneNode(existingZones, {
+    teamSlug: cleanSlug,
+    description: overrides?.description ?? '',
+    colorId: normalizeTeamZoneColorId(overrides?.colorId),
+    x: overrides?.x ?? defaultX,
+    y: overrides?.y ?? defaultY,
+    width: overrides?.width ?? defaultWidth,
+    height: overrides?.height ?? defaultHeight,
+  });
+
+  if (overrides?.id) {
+    return {
+      ...baseZone,
+      id: overrides.id,
+      data: {
+        ...baseZone.data,
+        teamSlug: cleanSlug,
+      },
+    };
+  }
+  return {
+    ...baseZone,
+    data: {
+      ...baseZone.data,
+      teamSlug: cleanSlug,
+    },
+  };
+}
+
+/**
+ * Nakłada odczytane z `forge-config.json` współrzędne, obszary zespołów oraz delegacje grupowe
+ * na wczytane karty agentów, zachowując pełną zgodność wsteczną ze starszym `editor.teamName`.
  */
 export function applyResilientAgentLayout(
   nodes: OpenCodeFlowNode[],
   agentsLayout: Record<string, ForgeNodePosition>,
-  teamName: string,
-  agentAvatars?: Record<string, string>
-): { nodes: OpenCodeFlowNode[]; matchedCount: number } {
-  const entries = Object.entries(agentsLayout);
+  teamZones: OpenCodeTeamZoneFlowNode[],
+  agentAvatars?: Record<string, string>,
+  parsedGroups?: ForgeCardGroup[],
+  parsedGroupEdges?: ForgeGroupEdge[],
+  legacyTeamName?: string,
+  existingEdges?: DelegationFlowEdge[]
+): {
+  nodes: OpenCodeFlowNode[];
+  teamZones: OpenCodeTeamZoneFlowNode[];
+  edges: DelegationFlowEdge[];
+  matchedCount: number;
+} {
+  const layoutEntries = Object.entries(agentsLayout);
   const avatarEntries = Object.entries(agentAvatars ?? {});
-  if (entries.length === 0 && avatarEntries.length === 0) {
-    return { nodes, matchedCount: 0 };
+  const lowerLayoutLookup = new Map<string, ForgeNodePosition>();
+  for (const [k, pos] of layoutEntries) {
+    lowerLayoutLookup.set(k.toLowerCase(), pos);
   }
-
-  const lowerLookup = new Map<string, ForgeNodePosition>();
-  for (const [k, pos] of entries) {
-    lowerLookup.set(k.toLowerCase(), pos);
-  }
-
   const lowerAvatarLookup = new Map<string, string>();
   for (const [k, avatarId] of avatarEntries) {
     lowerAvatarLookup.set(k.toLowerCase(), avatarId);
   }
 
+  let nextZones: OpenCodeTeamZoneFlowNode[] = [...teamZones];
+  const membershipByNodeId = new Map<string, string>();
+
+  // 1. Jeśli `forge-config.json` ma jawne `annotations.groups`, przywracamy ich wymiary, opis, kolor i członkostwo
+  if (parsedGroups && parsedGroups.length > 0) {
+    const rebuiltZones: OpenCodeTeamZoneFlowNode[] = [];
+    const existingBySlug = new Map<string, OpenCodeTeamZoneFlowNode>();
+    for (const z of teamZones) {
+      existingBySlug.set(sanitizeTeamPath(z.data.teamSlug), z);
+    }
+
+    for (const grp of parsedGroups) {
+      const grpSlug = sanitizeTeamPath(grp.label) || 'team';
+      const existing = existingBySlug.get(grpSlug);
+      const memberSet = new Set(grp.nodeIds.map((id) => id.toLowerCase()));
+      const memberNodes = nodes.filter((n) => {
+        const rawKey = sanitizeSlug(n.data.agentKey, '').toLowerCase();
+        const fullRef = `${grpSlug}/${rawKey}`;
+        return (
+          memberSet.has(n.id.toLowerCase()) ||
+          memberSet.has(fullRef) ||
+          (rawKey ? memberSet.has(rawKey) : false)
+        );
+      });
+
+      const rebuilt = createBoundingTeamZoneForNodes(
+        memberNodes,
+        grpSlug,
+        rebuiltZones,
+        {
+          id: grp.id,
+          description: grp.description ?? '',
+          colorId: grp.color ?? existing?.data.colorId,
+          x: grp.x ?? existing?.position.x,
+          y: grp.y ?? existing?.position.y,
+          width: grp.width ?? existing?.data.width,
+          height: grp.height ?? existing?.data.height,
+        }
+      );
+      rebuiltZones.push(rebuilt);
+      for (const m of memberNodes) {
+        membershipByNodeId.set(m.id, rebuilt.id);
+      }
+    }
+
+    // Zachowujemy ewentualne strefy wykryte w plikach .md, których nie było w forge-config
+    for (const z of teamZones) {
+      const zSlug = sanitizeTeamPath(z.data.teamSlug);
+      if (!rebuiltZones.some((rz) => sanitizeTeamPath(rz.data.teamSlug) === zSlug)) {
+        rebuiltZones.push(z);
+      }
+    }
+    nextZones = rebuiltZones;
+  } else if (nextZones.length === 0 && legacyTeamName && sanitizeTeamPath(legacyTeamName)) {
+    // 2. Migracja starszych plików z pojedynczym `editor.teamName`
+    const legacySlug = sanitizeTeamPath(legacyTeamName);
+    const prePositioned = nodes.map((node) => {
+      const fullRef = resolveAgentRef(node.data.agentKey, legacySlug).toLowerCase();
+      const rawKey = sanitizeSlug(node.data.agentKey, '').toLowerCase();
+      const pos =
+        agentsLayout[fullRef] ??
+        lowerLayoutLookup.get(fullRef) ??
+        (rawKey ? lowerLayoutLookup.get(rawKey) : undefined) ??
+        agentsLayout[node.id];
+      return pos ? { ...node, position: { x: pos.x, y: pos.y } } : node;
+    });
+    const legacyZone = createBoundingTeamZoneForNodes(prePositioned, legacySlug);
+    nextZones = [legacyZone];
+    for (const n of nodes) {
+      membershipByNodeId.set(n.id, legacyZone.id);
+    }
+  }
+
+  const zoneSlugById = new Map<string, string>();
+  for (const z of nextZones) {
+    zoneSlugById.set(z.id, sanitizeTeamPath(z.data.teamSlug));
+  }
+
   let matchedCount = 0;
   const nextNodes = nodes.map((node) => {
-    const fullRef = resolveAgentRef(node.data.agentKey, teamName).toLowerCase();
+    const resolvedTeamId = membershipByNodeId.get(node.id) ?? node.data.teamId;
+    const teamSlug = resolvedTeamId ? zoneSlugById.get(resolvedTeamId) ?? '' : '';
+    const fullRef = resolveAgentRef(node.data.agentKey, teamSlug).toLowerCase();
+    const legacyRef = legacyTeamName
+      ? resolveAgentRef(node.data.agentKey, legacyTeamName).toLowerCase()
+      : '';
     const rawKey = sanitizeSlug(node.data.agentKey, '').toLowerCase();
+
     const pos =
       agentsLayout[fullRef] ??
-      lowerLookup.get(fullRef) ??
-      (rawKey ? lowerLookup.get(rawKey) : undefined) ??
+      lowerLayoutLookup.get(fullRef) ??
+      (legacyRef ? lowerLayoutLookup.get(legacyRef) : undefined) ??
+      (rawKey ? lowerLayoutLookup.get(rawKey) : undefined) ??
       agentsLayout[node.id];
 
     const customAvatarId =
       (agentAvatars ? agentAvatars[fullRef] : undefined) ??
       lowerAvatarLookup.get(fullRef) ??
+      (legacyRef ? lowerAvatarLookup.get(legacyRef) : undefined) ??
       (rawKey ? lowerAvatarLookup.get(rawKey) : undefined) ??
       (agentAvatars ? agentAvatars[node.id] : undefined);
 
-    if (!pos && !customAvatarId) return node;
     if (pos) matchedCount += 1;
+
     return {
       ...node,
+      zIndex: 10,
       ...(pos ? { position: { x: pos.x, y: pos.y } } : {}),
-      ...(customAvatarId
-        ? {
-            data: {
-              ...node.data,
-              avatarId: customAvatarId,
-            },
-          }
-        : {}),
+      data: {
+        ...node.data,
+        ...(resolvedTeamId !== undefined ? { teamId: resolvedTeamId } : {}),
+        ...(customAvatarId ? { avatarId: customAvatarId } : {}),
+      },
     };
   });
 
-  return { nodes: nextNodes, matchedCount };
+  // Odtwarzamy krawędzie grupowe z `annotations.groupEdges`, jeśli istnieją i nie dublują już utworzonych
+  const nextEdges: DelegationFlowEdge[] = [...(existingEdges ?? [])];
+  if (parsedGroupEdges && parsedGroupEdges.length > 0) {
+    const nodeIdByRef = new Map<string, string>();
+    for (const n of nextNodes) {
+      const slug = n.data.teamId ? zoneSlugById.get(n.data.teamId) ?? '' : '';
+      const fullRef = resolveAgentRef(n.data.agentKey, slug).toLowerCase();
+      nodeIdByRef.set(n.id.toLowerCase(), n.id);
+      nodeIdByRef.set(fullRef, n.id);
+      const rawKey = sanitizeSlug(n.data.agentKey, '').toLowerCase();
+      if (rawKey && !nodeIdByRef.has(rawKey)) {
+        nodeIdByRef.set(rawKey, n.id);
+      }
+    }
+    const validZoneIds = new Set(nextZones.map((z) => z.id));
+
+    for (const gEdge of parsedGroupEdges) {
+      const sourceNodeId = nodeIdByRef.get(gEdge.source.toLowerCase());
+      if (!sourceNodeId || !validZoneIds.has(gEdge.targetGroupId)) continue;
+      const alreadyExists = nextEdges.some(
+        (e) => e.source === sourceNodeId && e.target === gEdge.targetGroupId
+      );
+      if (alreadyExists) continue;
+      nextEdges.push({
+        id: gEdge.id || createId('edge'),
+        source: sourceNodeId,
+        target: gEdge.targetGroupId,
+        targetHandle: gEdge.targetHandle || 'team-top',
+        type: 'delegation',
+        data: { effect: gEdge.effect },
+      });
+    }
+  }
+
+  return {
+    nodes: nextNodes,
+    teamZones: nextZones,
+    edges: nextEdges,
+    matchedCount,
+  };
 }
 

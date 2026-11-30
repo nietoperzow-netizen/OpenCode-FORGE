@@ -19,6 +19,7 @@ import {
 import type {
   GeneratedMarkdownFile,
   GeneratedSkillFile,
+  OpenCodeTeamZoneFlowNode,
   WorkspaceMode,
 } from '../types/schema';
 
@@ -34,7 +35,7 @@ export type SelectedEnvironmentFile =
 interface EnvironmentTreePanelProps {
   isOpen: boolean;
   onClose: () => void;
-  teamName: string;
+  teamZones: OpenCodeTeamZoneFlowNode[];
   workspaceMode: WorkspaceMode;
   markdownFiles: GeneratedMarkdownFile[];
   skillFiles: GeneratedSkillFile[];
@@ -45,7 +46,7 @@ interface EnvironmentTreePanelProps {
 export function EnvironmentTreePanel({
   isOpen,
   onClose,
-  teamName,
+  teamZones,
   workspaceMode,
   markdownFiles,
   skillFiles,
@@ -53,11 +54,39 @@ export function EnvironmentTreePanel({
   onSelectFile,
 }: EnvironmentTreePanelProps) {
   const [agentsExpanded, setAgentsExpanded] = useState(true);
-  const [teamExpanded, setTeamExpanded] = useState(true);
+  const [expandedTeamFolders, setExpandedTeamFolders] = useState<Record<string, boolean>>({});
   const [skillsExpanded, setSkillsExpanded] = useState(true);
   const [forgeExpanded, setForgeExpanded] = useState(true);
 
-  const cleanTeam = useMemo(() => sanitizeTeamPath(teamName), [teamName]);
+  const { rootFiles, folderEntries } = useMemo(() => {
+    const byFolder = new Map<string, GeneratedMarkdownFile[]>();
+    const roots: GeneratedMarkdownFile[] = [];
+
+    for (const zone of teamZones) {
+      const slug = sanitizeTeamPath(zone.data.teamSlug) || 'team';
+      if (!byFolder.has(slug)) {
+        byFolder.set(slug, []);
+      }
+    }
+
+    for (const file of markdownFiles) {
+      const normalized = file.relativePath.replace(/\\/g, '/');
+      const slashIdx = normalized.lastIndexOf('/');
+      if (slashIdx >= 0) {
+        const folder = normalized.slice(0, slashIdx);
+        const list = byFolder.get(folder) ?? [];
+        list.push(file);
+        byFolder.set(folder, list);
+      } else {
+        roots.push(file);
+      }
+    }
+
+    return {
+      rootFiles: roots,
+      folderEntries: Array.from(byFolder.entries()),
+    };
+  }, [teamZones, markdownFiles]);
 
   if (!isOpen) return null;
 
@@ -133,92 +162,119 @@ export function EnvironmentTreePanel({
 
       {agentsExpanded && (
         <div className="ml-3.5 mt-0.5 border-l border-[var(--border-subtle)] pl-2 space-y-0.5">
-          {cleanTeam ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setTeamExpanded((prev) => !prev)}
-                className="flex w-full items-center gap-1.5 rounded-[2px] px-1.5 py-1 text-left text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                {teamExpanded ? (
-                  <ChevronDown className="h-3 w-3 text-[var(--text-muted)]" />
-                ) : (
-                  <ChevronRight className="h-3 w-3 text-[var(--text-muted)]" />
-                )}
-                <Folder className="h-3.5 w-3.5 text-[var(--accent-subagent)]" />
-                <span className="truncate">{cleanTeam}/</span>
-              </button>
-
-              {teamExpanded && (
-                <div className="ml-3.5 border-l border-[var(--border-subtle)] pl-2 space-y-0.5">
-                  {markdownFiles.map((file) => {
-                    const isSelected =
-                      selectedFile.kind === 'agent_md' &&
-                      selectedFile.nodeId === file.nodeId;
-                    const accent =
-                      file.mode === 'subagent'
-                        ? 'var(--accent-subagent)'
-                        : 'var(--accent-agent)';
-                    return (
-                      <button
-                        key={file.nodeId}
-                        type="button"
-                        onClick={() =>
-                          onSelectFile({
-                            kind: 'agent_md',
-                            nodeId: file.nodeId,
-                          })
-                        }
-                        className={`flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-[var(--accent-agent-soft)] text-[var(--text-primary)] font-semibold'
-                            : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        <FileCode2
-                          className="h-3.5 w-3.5 shrink-0"
-                          style={{ color: accent }}
-                        />
-                        <span className="truncate">{file.agentKey}.md</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </>
+          {folderEntries.length === 0 && rootFiles.length === 0 ? (
+            <div className="px-2 py-1 text-[11px] text-[var(--text-muted)]">
+              brak agentów ani obszarów zespołów
+            </div>
           ) : (
-            markdownFiles.map((file) => {
-              const isSelected =
-                selectedFile.kind === 'agent_md' &&
-                selectedFile.nodeId === file.nodeId;
-              const accent =
-                file.mode === 'subagent'
-                  ? 'var(--accent-subagent)'
-                  : 'var(--accent-agent)';
-              return (
-                <button
-                  key={file.nodeId}
-                  type="button"
-                  onClick={() =>
-                    onSelectFile({
-                      kind: 'agent_md',
-                      nodeId: file.nodeId,
-                    })
-                  }
-                  className={`flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-[var(--accent-agent-soft)] text-[var(--text-primary)] font-semibold'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <FileCode2
-                    className="h-3.5 w-3.5 shrink-0"
-                    style={{ color: accent }}
-                  />
-                  <span className="truncate">{file.agentKey}.md</span>
-                </button>
-              );
-            })
+            <>
+              {folderEntries.map(([folderSlug, files]) => {
+                const isExpanded = expandedTeamFolders[folderSlug] !== false;
+                return (
+                  <div key={folderSlug} className="space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedTeamFolders((prev) => ({
+                          ...prev,
+                          [folderSlug]: !(prev[folderSlug] !== false),
+                        }))
+                      }
+                      className="flex w-full items-center justify-between gap-1.5 rounded-[2px] px-1.5 py-1 text-left text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        {isExpanded ? (
+                          <ChevronDown className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                        ) : (
+                          <ChevronRight className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                        )}
+                        <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--accent-subagent)]" />
+                        <span className="truncate">{folderSlug}/</span>
+                      </span>
+                      <span className="text-[10px] text-[var(--text-muted)] tabular-nums shrink-0">
+                        {files.length > 0 ? files.length : 'pusty'}
+                      </span>
+                    </button>
+
+                    {isExpanded && (
+                      <div className="ml-3.5 border-l border-[var(--border-subtle)] pl-2 space-y-0.5">
+                        {files.length === 0 ? (
+                          <div className="px-2 py-1 text-[10px] text-[var(--text-muted)]">
+                            pusty folder zespołu
+                          </div>
+                        ) : (
+                          files.map((file) => {
+                            const isSelected =
+                              selectedFile.kind === 'agent_md' &&
+                              selectedFile.nodeId === file.nodeId;
+                            const accent =
+                              file.mode === 'subagent'
+                                ? 'var(--accent-subagent)'
+                                : 'var(--accent-agent)';
+                            return (
+                              <button
+                                key={file.nodeId}
+                                type="button"
+                                onClick={() =>
+                                  onSelectFile({
+                                    kind: 'agent_md',
+                                    nodeId: file.nodeId,
+                                  })
+                                }
+                                className={`flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left transition-colors cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-[var(--accent-agent-soft)] text-[var(--text-primary)] font-semibold'
+                                    : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                <FileCode2
+                                  className="h-3.5 w-3.5 shrink-0"
+                                  style={{ color: accent }}
+                                />
+                                <span className="truncate">{file.agentKey}.md</span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {rootFiles.map((file) => {
+                const isSelected =
+                  selectedFile.kind === 'agent_md' &&
+                  selectedFile.nodeId === file.nodeId;
+                const accent =
+                  file.mode === 'subagent'
+                    ? 'var(--accent-subagent)'
+                    : 'var(--accent-agent)';
+                return (
+                  <button
+                    key={file.nodeId}
+                    type="button"
+                    onClick={() =>
+                      onSelectFile({
+                        kind: 'agent_md',
+                        nodeId: file.nodeId,
+                      })
+                    }
+                    className={`flex w-full items-center gap-2 rounded-[2px] px-2 py-1 text-left transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[var(--accent-agent-soft)] text-[var(--text-primary)] font-semibold'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <FileCode2
+                      className="h-3.5 w-3.5 shrink-0"
+                      style={{ color: accent }}
+                    />
+                    <span className="truncate">{file.agentKey}.md</span>
+                  </button>
+                );
+              })}
+            </>
           )}
         </div>
       )}

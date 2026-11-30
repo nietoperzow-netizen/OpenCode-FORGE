@@ -86,7 +86,7 @@ function hexToRgba(hex: string, alpha: number): string {
 
 export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>) {
   const {
-    teamName,
+    teamSlugByNodeId,
     activeAvatarStyle,
     availableSkills,
     updateCardData,
@@ -108,7 +108,8 @@ export function RpgCardNode({ id, data, selected }: NodeProps<OpenCodeFlowNode>)
   const accentColor = customHex ?? zoneAccent;
   const accentSoft = isSubagent ? 'var(--accent-subagent-soft)' : 'var(--accent-agent-soft)';
 
-  const fullRef = resolveAgentRef(data.agentKey, teamName);
+  const agentTeamSlug = teamSlugByNodeId[id] ?? '';
+  const fullRef = resolveAgentRef(data.agentKey, agentTeamSlug);
   const avatar = getAvatarById(data.avatarId, roleZone);
   const isPendingAvatar = isUnknownAvatarId(data.avatarId);
 

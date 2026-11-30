@@ -1,4 +1,4 @@
-# Podręcznik użytkownika — OPENCODE FORGE *(v0.9.0)*
+# Podręcznik użytkownika — OPENCODE FORGE *(v0.10.0)*
 
 **OPENCODE FORGE** to wizualny edytor środowisk **OpenCode**, w którym zamiast ręcznie składać zagnieżdżone pliki YAML i JSON, projektujesz drużyny agentów, globalne skille oraz konfigurację `opencode.json` na interaktywnym płótnie z podglądem wynikowych plików na żywo.
 
@@ -35,7 +35,7 @@ Układ okna dzieli się na **stałą ramę edytora** (zawsze dostępną niezale�
 ### A. Elementy stałe interfejsu (obecne w każdym obszarze)
 
 - **Górny pasek narzędzi** — główna belka nawigacyjna u góry ekranu:
-  - po lewej: nazwa aplikacji i numer wersji (`OPENCODE FORGE v0.9.0`);
+  - po lewej: nazwa aplikacji, numer wersji (`OPENCODE FORGE v0.10.0`) oraz kontekstowy przycisk **`Dodaj obszar zespołu`** (widoczny na płótnie **Agenci**);
   - w centrum: trójdzielny przełącznik przestrzeni (**`Agenci`** | **`Skille`** | **`opencode.json`**) z licznikami kart, przycisk **`Snap`** (magnes przyciągający karty do siatki `24px`, osi sąsiednich kart i stałego odstępu `24px`), **`Dopasuj`** (wyśrodkowanie widoku na wszystkie karty bieżącego obszaru) oraz **`Pomoc`** (otwiera ten podręcznik);
   - po prawej: **`Opcje`** (nowy projekt i szablony), **`Wczytaj`** (import z dysku), **`ZIP`** (szybki eksport paczki `.opencode`), **`Styl`** (wybór jednego z 3 schematów kolorystycznych interfejsu oraz domyślnego stylu avatarów dla nowych kart) i główny przycisk **`Wynik .opencode`**.
 - **Interaktywne płótno i nawigacja przestrzenna**:
@@ -55,9 +55,9 @@ Przełączenie zakładki na górnym pasku zmienia warstwę płótna, dostępne a
 
 | Obszar edycji | Górny pasek (lewa strona) | Warstwa płótna i pasek HUD | Karty i powiązania | Panel `Wynik .opencode` i `Drzewo środowiska` |
 | --- | --- | --- | --- | --- |
-| **Agenci** | Pole **`drużyna:`** + ikona podpowiedzi `?` (prefiks podfolderu w `agents/`) | Podział poziomy na **Agenci** (`primary / all`) i **Subagenci** (`subagent`), dwa przyciski **`+ Dodaj`** | Karty agentów z avatarami, parametrami modelu, uprawnieniami, skillami i liniami delegowania `task` | Lista plików `agents/*.md`, tryb **Edytuj prompt**, podświetlony folder `agents/` w drzewie |
-| **Skille** | Ukryte pole drużyny (skille są wspólne dla projektu) | Jednolite tło **Skille · `skills/<nazwa>/SKILL.md`** + przycisk **`Dodaj skill`** | Karty **SKILL** z opisem, listą triggerów wywołania i treścią `SKILL.md` (bez połączeń) | Lista plików `skills/*/SKILL.md`, tryb edycji treści skilla, podświetlony folder `skills/` |
-| **opencode.json** | Ukryte pole drużyny | Tło **`opencode.json` · globalna konfiguracja środowiska** + przycisk utworzenia / **`Nowa karta opencode.json`** | Wariantowe karty konfiguracji z przełącznikiem **`ON` / `OFF`**, MCP, providerami i uprawnieniami | Podgląd wynikowego `opencode.json`, podświetlony plik `opencode.json` w drzewie |
+| **Agenci** | Przycisk **`Dodaj obszar zespołu`** + ikona podpowiedzi `?` (podfoldery w `agents/`) | Podział poziomy na **Agenci** (`primary / all`) i **Subagenci** (`subagent`), dwa przyciski **`+ Dodaj`**, prostokątne ramki obszarów zespołów w tle | Karty agentów z avatarami, parametrami modelu, uprawnieniami, skillami, linie delegowania `task` do pojedynczych kart lub całych obszarów zespołów | Lista plików `agents/*.md` pogrupowana w foldery zespołów (także puste), tryb **Edytuj prompt**, podświetlony folder `agents/` |
+| **Skille** | Ukryty przycisk obszaru zespołu (skille są wspólne dla projektu) | Jednolite tło **Skille · `skills/<nazwa>/SKILL.md`** + przycisk **`Dodaj skill`** | Karty **SKILL** z opisem, listą triggerów wywołania i treścią `SKILL.md` (bez połączeń) | Lista plików `skills/*/SKILL.md`, tryb edycji treści skilla, podświetlony folder `skills/` |
+| **opencode.json** | Ukryty przycisk obszaru zespołu | Tło **`opencode.json` · globalna konfiguracja środowiska** + przycisk utworzenia / **`Nowa karta opencode.json`** | Wariantowe karty konfiguracji z przełącznikiem **`ON` / `OFF`**, MCP, providerami i uprawnieniami | Podgląd wynikowego `opencode.json`, podświetlony plik `opencode.json` w drzewie |
 | **Większe obszary (rezerwa)** | Miejsce na kontekstowe kontrolki danego typu zasobu | Dedykowany pasek HUD z licznikiem zasobów i akcją dodawania | Karty i relacje właściwe dla przyszłych modułów (`commands/`, `tools/`, `plugins/`, `modes/`) | Sekcja wynikowa odpowiedniego katalogu i podświetlenie kolejnej pozycji na stałym drzewie |
 
 ---
@@ -66,9 +66,12 @@ Przełączenie zakładki na górnym pasku zmienia warstwę płótna, dostępne a
 
 Zakładka **Agenci** jest głównym miejscem projektowania zespołów AI zapisywanych w `.opencode/agents/`.
 
-### Prefiks `drużyna:` w górnym pasku
+### Obszary zespołów (`Dodaj obszar zespołu`) i wiele grup na płótnie
 
-Tylko w obszarze **Agenci** w lewej części górnego paska wyświetla się pole **`drużyna:`**. Wpisanie nazwy (np. `backend` lub `qa`) tworzy prefiks podfolderu (namespace) wewnątrz `.opencode/agents/<drużyna>/<agent>.md` oraz identyfikatora w formacie `<drużyna>/<agent>`. Pozostawienie pustego pola zapisuje pliki bezpośrednio w `agents/<agent>.md`. Najedź lub kliknij ikonę `?` obok pola, aby podejrzeć przykłady mapowania ścieżek.
+Tylko w zakładce **Agenci** w lewej części górnego paska znajduje się przycisk **`Dodaj obszar zespołu`**. Każde kliknięcie dodaje na płótno osobny, przesuwalny i skalowalny obszar zespołu reprezentujący podfolder `.opencode/agents/<nazwa_zespołu>/`:
+- **Nagłówek obszaru** — służy jako uchwyt do przesuwania całego obszaru wraz z przypisanymi kartami; zawiera edytowalną nazwę folderu (`teamSlug`), krótki **opis obszaru zespołu**, licznik przypisanych kart, ograniczoną paletę kolorów dopasowaną do wybranego motywu oraz przycisk usunięcia (który odłącza karty do katalogu głównego bez ich kasowania).
+- **Przypisanie karty do zespołu (1 do 1)** — przeniesienie karty agenta do wnętrza obszaru zespołu przypisuje ją do tego podfolderu (`agents/<zespół>/<agent>.md`). Wyciągnięcie karty poza obszar przenosi ją z powrotem do katalogu głównego (`agents/<agent>.md`).
+- **Puste obszary zespołów** — nowo utworzony obszar bez kart rezerwuje swój katalog w **Drzewie środowiska**, w paczce `.zip` oraz przy bezpośrednim zapisie do folderu na dysku.
 
 ### Dwustrefowe płótno i zmiana trybu przez przeciągnięcie
 
@@ -76,21 +79,22 @@ Płótno agentów jest podzielone poziomą linią na dwie nieskończone strefy:
 - **Górna strefa (`Agenci`)** — jednostki główne (`mode: primary` oraz `all`), z którymi użytkownik prowadzi sesję bezpośrednio.
 - **Dolna strefa (`Subagenci`)** — jednostki pomocnicze (`mode: subagent`), wywoływane przez agentów głównych albo przez `@wzmiankę`.
 
-Przeciągnięcie karty przez poziomą linię podziału automatycznie zmienia jej tryb pomiędzy `primary` a `subagent`. Pływające etykiety HUD po lewej stronie każdej strefy pokazują liczbę kart i udostępniają szybki przycisk **`+ Dodaj`**.
+Przeciągnięcie karty przez poziomą linię podziału automatycznie zmienia jej tryb pomiędzy `primary` a `subagent` — także wewnątrz obszaru zespołu. Pływające etykiety HUD po lewej stronie każdej strefy pokazują liczbę kart i udostępniają szybki przycisk **`+ Dodaj`**.
 
-### Połączenia delegowania (`task`)
+### Połączenia delegowania (`task`) i delegacja grupowa
 
-1. Przeciągnij linię z **dolnego portu** karty Agenta do **górnego portu** karty Subagenta.
-2. Kliknij etykietę na środku połączenia (`task: allow`), aby zmienić regułę:
-   - **`allow`** — agent może uruchomić subagenta automatycznie;
+1. Przeciągnij linię z **dolnego portu** karty Agenta do **górnego portu** karty Subagenta (delegacja indywidualna) **albo do jednego z 4 punktów na krawędziach obszaru zespołu** (delegacja grupowa).
+2. Podpięcie nadzorcy do krawędzi obszaru zespołu dodaje w `permission.task` regułę grupową `<zespół>/*` oraz wszystkich aktualnych członków tego obszaru (bez duplikowania samego nadzorcy; ewentualna osobna linia do konkretnego członka ma wyższy priorytet).
+3. Kliknij etykietę na środku połączenia (`task: allow`), aby zmienić regułę:
+   - **`allow`** — agent może uruchomić subagenta lub grupę automatycznie;
    - **`ask`** — przed delegowaniem OpenCode poprosi użytkownika o potwierdzenie;
-   - **`deny`** — wywołanie tego subagenta jest zablokowane.
-3. Aby usunąć relację, najedź na linię lub jej etykietę i kliknij przycisk **`(×)`** obok etykiety (albo zaznacz linię i użyj `Delete` / `Backspace`).
+   - **`deny`** — wywołanie tego subagenta lub grupy jest zablokowane.
+4. Aby usunąć relację, najedź na linię lub jej etykietę i kliknij przycisk **`(×)`** obok etykiety (albo zaznacz linię i użyj `Delete` / `Backspace`).
 
 ### Budowa karty agenta
 
 - **Nagłówek i tożsamość**:
-  - **Ścieżka i rola** (np. `SUBAGENT · team/reviewer.md`) z uwzględnieniem pola `drużyna:`;
+  - **Ścieżka i rola** (np. `SUBAGENT · team/reviewer.md`) wynikająca z obszaru zespołu, w którym znajduje się karta;
   - **Nazwa / klucz agenta** (np. `coder`, `reviewer`) używany jako nazwa pliku `.md` oraz klucz w JSON;
   - **Przełącznik trybu** (`primary` / `all` / `subagent`) bezpośrednio pod nazwą;
   - **Kwadratowy avatar** — nowa karta startuje ze znakiem `?`, a po uzupełnieniu nazwy i opisu dopasowuje portret z wybranego stylu. Kliknięcie avataru otwiera **Okno terminala** karty;
@@ -206,7 +210,7 @@ Podczas przełączania zakładek **`Agenci` | `Skille` | `opencode.json`** zmien
 ### Bezpieczna izolacja w `.opencode/opencode-forge/`
 
 Silnik **OpenCode** odczytuje `opencode.json` (`.jsonc`) oraz znane katalogi konwencji, bezpiecznie ignorując katalog `opencode-forge/`. Edytor zapisuje w nim wyłącznie własne dane pomocnicze (nie należy ich edytować ręcznie):
-- `forge-config.json` — motyw, styl avatarów, aktywna przestrzeń, ustawienie `Snap`, język interfejsu, współrzędne kart oraz wszystkie włączone i wyłączone karty `opencode.json`;
+- `forge-config.json` — motyw, styl avatarów, aktywna przestrzeń, ustawienie `Snap`, język interfejsu, współrzędne kart, definicje obszarów zespołów (`annotations.groups`), powiązania grupowe (`annotations.groupEdges`) oraz wszystkie włączone i wyłączone karty `opencode.json`;
 - `forge-config.schema.json` — formalny schemat JSON Schema walidujący plik konfiguracyjny edytora;
 - `forge-readme.md` — krótka informacja o przeznaczeniu folderu.
 
@@ -241,8 +245,8 @@ Przytłumione katalogi na dole **Drzewa środowiska** reprezentują standardowe 
 
 ### Planowane funkcje przekrojowe (dla wszystkich obszarów)
 
-1. **Notatki architektoniczne na płótnie (`annotations.notes`)** — dodawanie karteczek z opisami architektury, komentarzami i legendą na każdym z obszarów płótna, zapisywanych w `forge-config.json` bez ingerencji w pliki OpenCode.
-2. **Nazwane grupy i ramki zaznaczeń (`annotations.groups`)** — grupowanie powiązanych kart agentów, skilli lub kolejnych zasobów pod wspólną etykietą i kolorem.
+1. **Samodzielne notatki architektoniczne na płótnie (`annotations.notes`)** — dodawanie wolnostojących karteczek z komentarzami i legendą na każdym z obszarów płótna (obok dostępnego już opisu w nagłówku obszaru zespołu), zapisywanych w `forge-config.json` bez ingerencji w pliki OpenCode.
+2. **Rozszerzone grupy zaznaczeń (`annotations.groups`)** — przeniesienie mechanizmu nazwanych obszarów i ramek także na płótna **Skille** i **`opencode.json`**.
 3. **Rozszerzone tłumaczenia interfejsu (i18n)** — kolejne wersje językowe interfejsu oraz dokumentacji z automatycznym dopasowaniem do języka przeglądarki.
 
 ### Konwencja opisu kolejnych dużych modułów

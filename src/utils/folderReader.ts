@@ -320,7 +320,8 @@ export async function writeTeamFilesToPickedDirectory(
   markdownFiles: GeneratedMarkdownFile[],
   openCodeJsonString: string,
   skillFiles: GeneratedSkillFile[] = [],
-  forgeConfigString?: string
+  forgeConfigString?: string,
+  emptyTeamDirs: string[] = []
 ): Promise<string> {
   if (!supportsDirectoryPicker()) {
     throw new Error('Przeglądarka nie obsługuje bezpośredniego zapisu do folderu.');
@@ -350,6 +351,13 @@ export async function writeTeamFilesToPickedDirectory(
   await pkgWritable.close();
 
   const agentsRoot = await envRoot.getDirectoryHandle('agents', { create: true });
+  for (const teamSlug of emptyTeamDirs) {
+    const parts = teamSlug.split('/').filter(Boolean);
+    let targetDir = agentsRoot;
+    for (const dirSegment of parts) {
+      targetDir = await targetDir.getDirectoryHandle(dirSegment, { create: true });
+    }
+  }
   for (const mdFile of markdownFiles) {
     const parts = mdFile.relativePath.split('/').filter(Boolean);
     const fileName = parts.pop()!;

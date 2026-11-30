@@ -87,7 +87,7 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
 
   return (
     <article
-      className="relative w-[396px] rounded-[2px] bg-[var(--surface-primary)] text-[var(--text-primary)] transition-[transform,box-shadow] duration-150"
+      className="relative w-[396px] select-none rounded-[2px] bg-[var(--surface-primary)] text-[var(--text-primary)] transition-[transform,box-shadow] duration-150"
       style={{
         borderStyle: 'solid',
         borderRightWidth: '1px',
@@ -159,7 +159,7 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
               }
               placeholder="nazwa-skilla"
               aria-label="Identyfikator skilla"
-              className="nodrag mt-1.5 w-full rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 py-1 text-base font-bold tracking-wider text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+              className="nodrag cursor-text mt-1.5 w-full rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 py-1 text-base font-bold tracking-wider text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
               style={{ fontFamily: 'var(--font-display)' }}
             />
           </div>
@@ -243,7 +243,7 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
           }
           placeholder="description: kiedy agent powinien użyć tego skilla..."
           aria-label="Opis skilla (description)"
-          className="nodrag mt-2.5 w-full resize-none rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 py-1.5 text-xs leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:text-[var(--text-primary)] focus:outline-none"
+          className="nodrag cursor-text mt-2.5 w-full resize-none rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 py-1.5 text-xs leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:text-[var(--text-primary)] focus:outline-none"
         />
       </header>
 
@@ -255,7 +255,7 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
         </div>
 
         {data.triggers.length > 0 && (
-          <div className="nodrag flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
             {data.triggers.map((trigger, index) => (
               <span
                 key={`${trigger}_${index}`}
@@ -266,7 +266,7 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
                   type="button"
                   onClick={() => handleRemoveTrigger(index)}
                   aria-label={`Usuń trigger ${trigger}`}
-                  className="text-[var(--text-muted)] hover:text-[var(--status-deny)] cursor-pointer"
+                  className="nodrag text-[var(--text-muted)] hover:text-[var(--status-deny)] cursor-pointer"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -275,7 +275,7 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
           </div>
         )}
 
-        <div className="nodrag flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
           <input
             type="text"
             value={triggerDraft}
@@ -288,13 +288,13 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
             }}
             placeholder="np. review, deploy, security..."
             aria-label="Dodaj nowy trigger wywołania"
-            className="min-w-0 flex-1 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 py-1 font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+            className="nodrag cursor-text min-w-0 flex-1 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 py-1 font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
           />
           <button
             type="button"
             onClick={handleAddTrigger}
             disabled={!triggerDraft.trim()}
-            className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-inset)] px-2.5 py-1 font-mono text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] disabled:opacity-40 cursor-pointer shrink-0"
+            className="nodrag inline-flex items-center gap-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-inset)] px-2.5 py-1 font-mono text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] disabled:opacity-40 cursor-pointer shrink-0"
           >
             <Plus className="h-3 w-3" />
             <span>Dodaj</span>
@@ -304,12 +304,12 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
 
       {/* Sekcja 2: Treść instrukcji SKILL.md */}
       <div className="px-4 py-2.5 space-y-2">
-        <div className="nodrag flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setShowContent((prev) => !prev)}
-              className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              className="nodrag inline-flex items-center gap-1 font-mono text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               {showContent ? (
                 <ChevronDown className="h-3.5 w-3.5" />
@@ -324,7 +324,7 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
               onClick={() => openSkillModal(id)}
               title="Otwórz edytor skilla w dużym oknie modalnym"
               aria-label="Otwórz edytor skilla w dużym oknie modalnym"
-              className="rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1 text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] cursor-pointer"
+              className="nodrag rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-1 text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] cursor-pointer"
             >
               <Maximize2 className="h-3 w-3" />
             </button>
@@ -336,7 +336,7 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
         </div>
 
         {showContent && (
-          <div className="nodrag relative">
+          <div className="relative">
             <textarea
               rows={5}
               value={data.content}
@@ -345,14 +345,14 @@ export function SkillCardNode({ id, data, selected }: NodeProps<OpenCodeSkillFlo
               }
               placeholder="# Nazwa skilla&#10;&#10;Opisz instrukcje i kroki procedury dla OpenCode..."
               aria-label="Treść Markdown pliku SKILL.md"
-              className="w-full resize-y rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-2 pr-8 font-mono text-[11px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
+              className="nodrag cursor-text w-full resize-y rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-2 pr-8 font-mono text-[11px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
             />
             <button
               type="button"
               onClick={() => openSkillModal(id)}
               title="Powiększ do dużego okna edytora skilla"
               aria-label="Powiększ do dużego okna edytora skilla"
-              className="absolute right-1.5 top-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)]/90 p-1 text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] cursor-pointer"
+              className="nodrag absolute right-1.5 top-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)]/90 p-1 text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] cursor-pointer"
             >
               <Maximize2 className="h-3 w-3" />
             </button>

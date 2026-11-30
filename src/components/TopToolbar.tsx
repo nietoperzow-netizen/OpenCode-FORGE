@@ -3,6 +3,7 @@ import {
   BookOpen,
   FileCode2,
   FileJson,
+  FolderPlus,
   HelpCircle,
   Magnet,
   Maximize2,
@@ -18,7 +19,6 @@ import {
   type AvatarStyleFilter,
 } from '../data/avatarLibrary';
 import { useI18n } from '../i18n';
-import { sanitizeTeamPath } from '../schema/opencodeAdapter';
 import { THEME_PALETTES, type ThemeId } from '../theme/palettes';
 import type { WorkspaceMode } from '../types/schema';
 
@@ -27,8 +27,8 @@ interface TopToolbarProps {
   onChangeTheme: (theme: ThemeId) => void;
   activeAvatarStyle: AvatarStyleFilter;
   onChangeAvatarStyle: (style: AvatarStyleFilter) => void;
-  teamName: string;
-  onChangeTeamName: (team: string) => void;
+  teamZoneCount: number;
+  onAddTeamZone: () => void;
   workspaceMode: WorkspaceMode;
   onChangeWorkspaceMode: (mode: WorkspaceMode) => void;
   agentTotalCount: number;
@@ -51,8 +51,8 @@ export function TopToolbar({
   onChangeTheme,
   activeAvatarStyle,
   onChangeAvatarStyle,
-  teamName,
-  onChangeTeamName,
+  teamZoneCount,
+  onAddTeamZone,
   workspaceMode,
   onChangeWorkspaceMode,
   agentTotalCount,
@@ -75,7 +75,7 @@ export function TopToolbar({
 
   return (
     <header className="relative z-30 flex h-14 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--surface-primary)] px-4">
-      {/* Strefa 1: Nazwa OPENCODE FORGE oraz prefiks drużyny (widoczny wyłącznie w przestrzeni Agenci) */}
+      {/* Strefa 1: Nazwa OPENCODE FORGE oraz przycisk Obszaru zespołu (widoczny wyłącznie w przestrzeni Agenci) */}
       <div className="flex items-center gap-4 shrink-0">
         <div className="flex flex-col leading-none shrink-0">
           <span
@@ -85,33 +85,34 @@ export function TopToolbar({
             {t('app.title')}
           </span>
           <span className="mt-0.5 font-mono text-[10px] font-medium text-[var(--text-muted)] tabular-nums">
-            v0.9.0
+            v0.10.0
           </span>
         </div>
 
         {workspaceMode === 'agents' && (
           <div className="relative hidden lg:flex items-center gap-1">
-            <label className="flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2.5 py-1 font-mono text-xs">
-              <span className="text-[var(--text-muted)] whitespace-nowrap">
-                {t('toolbar.team.label')}
-              </span>
-              <input
-                type="text"
-                value={teamName}
-                onChange={(e) => onChangeTeamName(sanitizeTeamPath(e.target.value))}
-                placeholder="brak (główny)"
-                title="Prefiks podfolderu w .opencode/agents/<drużyna>/<agent>.md (namespace identyfikatora w OpenCode)"
-                className="w-24 bg-transparent text-[var(--accent-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-              />
-            </label>
+            <button
+              type="button"
+              onClick={onAddTeamZone}
+              title="Dodaj nowy obszar zespołu na płótno (.opencode/agents/<zespół>/)"
+              className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-inset)] px-2.5 py-1.5 font-mono text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--surface-hover)] hover:text-[var(--accent-primary)] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <FolderPlus className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              <span>{t('toolbar.team.addZone')}</span>
+              {teamZoneCount > 0 && (
+                <span className="ml-0.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] px-1 py-0.2 text-[10px] text-[var(--text-muted)] tabular-nums">
+                  {teamZoneCount}
+                </span>
+              )}
+            </button>
 
             <button
               type="button"
               onClick={() => setTeamHelpOpen((prev) => !prev)}
               onMouseEnter={() => setTeamHelpOpen(true)}
               onMouseLeave={() => setTeamHelpOpen(false)}
-              aria-label="Co oznacza pole drużyna (team)?"
-              title="Czym jest drużyna (team) w OpenCode?"
+              aria-label="Jak działają obszary zespołów?"
+              title="Jak działają obszary zespołów w OpenCode?"
               className="rounded-[2px] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--accent-primary)] cursor-pointer"
             >
               <HelpCircle className="h-3.5 w-3.5" />
@@ -121,18 +122,23 @@ export function TopToolbar({
               <div
                 onMouseEnter={() => setTeamHelpOpen(true)}
                 onMouseLeave={() => setTeamHelpOpen(false)}
-                className="absolute left-0 top-full z-50 mt-2 w-80 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-3 text-[11px] leading-relaxed text-[var(--text-secondary)] shadow-2xl"
+                className="absolute left-0 top-full z-50 mt-2 w-84 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-elevated)] p-3 text-[11px] leading-relaxed text-[var(--text-secondary)] shadow-2xl"
               >
                 <div className="font-mono text-[11px] font-semibold text-[var(--text-primary)]">
-                  Czym jest „drużyna” (team) w OpenCode?
+                  Obszary zespołów i delegacja grupowa
                 </div>
                 <p className="mt-1.5">
-                  Podfolder w <span className="font-mono text-[var(--text-primary)]">.opencode/agents/</span> nie przełącza aktywnego trybu sesji — tworzy <strong>prefiks przestrzeni nazw (namespace)</strong> w identyfikatorze agenta, ułatwiając porządkowanie większych zespołów.
+                  Każdy obszar zespołu tworzy własny podfolder w{' '}
+                  <span className="font-mono text-[var(--text-primary)]">.opencode/agents/</span>.
+                  Przenieś kartę agenta na obszar, aby przypisać go do tego folderu (jeden agent należy naraz do jednej grupy).
+                </p>
+                <p className="mt-1.5">
+                  Podepnij linię od nadzorcy do punktu na krawędzi obszaru, aby dodać delegację do całej grupy (<span className="font-mono text-[var(--text-primary)]">zespół/*</span>).
                 </p>
                 <div className="mt-2 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-2 font-mono text-[10px] text-[var(--text-primary)] space-y-0.5">
-                  <div>architect.md → architect</div>
-                  <div>backend/api.md → backend/api</div>
-                  <div>qa/tester.md → qa/tester</div>
+                  <div>poza obszarem → agents/architect.md</div>
+                  <div>obszar backend → agents/backend/api.md</div>
+                  <div>delegacja grupy → backend/* + członkowie</div>
                 </div>
               </div>
             )}

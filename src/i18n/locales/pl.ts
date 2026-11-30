@@ -5,6 +5,7 @@ export const PL_TRANSLATIONS = {
   'toolbar.workspace.skills': 'Skille',
   'toolbar.workspace.config': 'opencode.json',
   'toolbar.team.label': 'drużyna:',
+  'toolbar.team.addZone': 'Dodaj obszar zespołu',
   'toolbar.snap': 'Snap',
   'toolbar.fitView': 'Dopasuj',
   'toolbar.help': 'Pomoc',

@@ -1,4 +1,9 @@
-import type { DelegationFlowEdge, OpenCodeFlowNode } from '../types/schema';
+import { getTeamZoneColorTokens, type ThemeId } from '../theme/palettes';
+import type {
+  DelegationFlowEdge,
+  OpenCodeFlowNode,
+  OpenCodeTeamZoneFlowNode,
+} from '../types/schema';
 
 export interface EdgeRouteHint {
   centerY?: number;
@@ -57,14 +62,21 @@ function intervalsOverlap(
  */
 export function computeEdgeRoutingMap(
   nodes: OpenCodeFlowNode[],
-  edges: DelegationFlowEdge[]
+  edges: DelegationFlowEdge[],
+  teamZones: OpenCodeTeamZoneFlowNode[] = [],
+  activeTheme: ThemeId = 'phosphor'
 ): Record<string, EdgeRouteHint> {
   const routes: Record<string, EdgeRouteHint> = {};
-  if (edges.length === 0 || nodes.length === 0) return routes;
+  if (edges.length === 0 || (nodes.length === 0 && teamZones.length === 0)) return routes;
 
   const nodeMap = new Map<string, OpenCodeFlowNode>();
   for (const node of nodes) {
     nodeMap.set(node.id, node);
+  }
+
+  const zoneMap = new Map<string, OpenCodeTeamZoneFlowNode>();
+  for (const zone of teamZones) {
+    zoneMap.set(zone.id, zone);
   }
 
   const downwardEdges: Array<DownwardEdgeDescriptor & { targetColor: string | null }> = [];
@@ -72,18 +84,45 @@ export function computeEdgeRoutingMap(
 
   for (const edge of edges) {
     const sourceNode = nodeMap.get(edge.source);
-    const targetNode = nodeMap.get(edge.target);
-    if (!sourceNode || !targetNode) continue;
+    if (!sourceNode) continue;
 
-    const targetColor = parseValidHexColor(targetNode.data.color);
+    const targetAgent = nodeMap.get(edge.target);
+    const targetZone = zoneMap.get(edge.target);
+    if (!targetAgent && !targetZone) continue;
+
     const sw = sourceNode.measured?.width ?? DEFAULT_NODE_WIDTH;
     const sh = sourceNode.measured?.height ?? DEFAULT_NODE_HEIGHT;
-    const tw = targetNode.measured?.width ?? DEFAULT_NODE_WIDTH;
-
     const sx = sourceNode.position.x + sw / 2;
     const sy = sourceNode.position.y + sh + 8;
-    const tx = targetNode.position.x + tw / 2;
-    const ty = targetNode.position.y - 8;
+
+    let targetColor: string | null = null;
+    let tx = 0;
+    let ty = 0;
+
+    if (targetZone) {
+      targetColor = getTeamZoneColorTokens(targetZone.data.colorId, activeTheme).accent;
+      const zw = targetZone.measured?.width ?? targetZone.width ?? targetZone.data.width;
+      const zh = targetZone.measured?.height ?? targetZone.height ?? targetZone.data.height;
+      const handleId = edge.targetHandle;
+
+      if (handleId === 'team-left' || handleId === 'team-right') {
+        routes[edge.id] = { offset: 28, targetColor };
+        continue;
+      }
+
+      if (handleId === 'team-bottom') {
+        tx = targetZone.position.x + zw / 2;
+        ty = targetZone.position.y + zh + 8;
+      } else {
+        tx = targetZone.position.x + zw / 2;
+        ty = targetZone.position.y - 8;
+      }
+    } else if (targetAgent) {
+      targetColor = parseValidHexColor(targetAgent.data.color);
+      const tw = targetAgent.measured?.width ?? DEFAULT_NODE_WIDTH;
+      tx = targetAgent.position.x + tw / 2;
+      ty = targetAgent.position.y - 8;
+    }
 
     const minX = Math.min(sx, tx);
     const maxX = Math.max(sx, tx);

@@ -35,6 +35,16 @@ export function computeSnapAndGuides(
     };
   }
 
+  if (draggedNode.type === 'opencodeTeamZone') {
+    return {
+      position: {
+        x: snapToGridValue(draggedNode.position.x),
+        y: snapToGridValue(draggedNode.position.y),
+      },
+      guides: [],
+    };
+  }
+
   const { width: dw, height: dh } = getNodeSize(draggedNode);
   const rawX = draggedNode.position.x;
   const rawY = draggedNode.position.y;
@@ -49,6 +59,7 @@ export function computeSnapAndGuides(
 
   for (const other of allNodes) {
     if (other.id === draggedNode.id) continue;
+    if (other.type === 'opencodeTeamZone') continue;
     const { width: ow, height: oh } = getNodeSize(other);
     const ox = other.position.x;
     const oy = other.position.y;

@@ -24,7 +24,7 @@ function parseValidHexColor(raw: string): string | null {
 }
 
 export function PromptEditorModal({ node, onClose }: PromptEditorModalProps) {
-  const { teamName, easterEggAvatarsUnlocked, updateCardData } = useCanvasActions();
+  const { teamSlugByNodeId, easterEggAvatarsUnlocked, updateCardData } = useCanvasActions();
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
   const [activeView, setActiveView] = useState<ModalEditorView>('prompt');
@@ -116,7 +116,8 @@ export function PromptEditorModal({ node, onClose }: PromptEditorModalProps) {
   const zoneAccent = isSubagent ? 'var(--accent-subagent)' : 'var(--accent-agent)';
   const accentColor = customHex ?? zoneAccent;
 
-  const fullRef = resolveAgentRef(node.data.agentKey, teamName);
+  const agentTeamSlug = teamSlugByNodeId[node.id] ?? '';
+  const fullRef = resolveAgentRef(node.data.agentKey, agentTeamSlug);
   const fullPath = `.opencode/agents/${fullRef}.md`;
   const avatar = getAvatarById(node.data.avatarId, roleZone);
   const visibleCategories = serverCategories.filter((cat) =>

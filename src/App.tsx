@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import JSZip from 'jszip';
 import {
   Background,
   BackgroundVariant,
   Controls,
   MiniMap,
+  NodeChangeset,
   ReactFlow,
   ReactFlowProvider,
   addEdge,
@@ -13,6 +14,7 @@ import {
   useReactFlow,
   type Connection,
   type EdgeTypes,
+  type NodeChange,
   type NodeTypes,
   type OnNodeDrag,
   type OnNodesChange,
@@ -35,6 +37,7 @@ import { RpgCardNode } from './components/RpgCardNode';
 import { SkillCardNode } from './components/SkillCardNode';
 import { SkillEditorModal } from './components/SkillEditorModal';
 import { SkillsBackdrop } from './components/SkillsBackdrop';
+import { TeamZoneNode } from './components/TeamZoneNode';
 import { TopToolbar } from './components/TopToolbar';
 import { ZoneBackdrop } from './components/ZoneBackdrop';
 import {
@@ -53,6 +56,7 @@ import {
   FORGE_CONFIG_SCHEMA_STRING,
   FORGE_README_STRING,
   applyResilientAgentLayout,
+  createBoundingTeamZoneForNodes,
   parseForgeConfigResilient,
   serializeForgeConfigJson,
   type ForgeConfigLoadStatus,
@@ -60,13 +64,17 @@ import {
 import {
   OPENCODE_PACKAGE_JSON_STRING,
   OPENCODE_STATIC_EMPTY_DIRS,
+  buildAgentTeamSlugMap,
   createId,
   createNewAgentNode,
   createNewSkillNode,
+  createNewTeamZoneNode,
   createStarterAgentNode,
   createStarterDelegationEdge,
   createStarterSkillNodes,
   createStarterSubagentNode,
+  createStarterTeamZoneNode,
+  generateUniqueTeamSlug,
   parseMarkdownTeamFiles,
   parseOpenCodeJson,
   parseSkillMarkdownFiles,
@@ -87,8 +95,9 @@ import {
   parseOpenCodeConfigObjectSafe,
   parseRawOpenCodeGlobalFields,
 } from './schema/opencodeConfigSchema';
-import type { ThemeId } from './theme/palettes';
+import { getTeamZoneColorTokens, type ThemeId } from './theme/palettes';
 import type {
+  AgentMode,
   AgentZone,
   DelegationFlowEdge,
   OpenCodeAgentData,
@@ -97,6 +106,8 @@ import type {
   OpenCodeFlowNode,
   OpenCodeSkillData,
   OpenCodeSkillFlowNode,
+  OpenCodeTeamZoneData,
+  OpenCodeTeamZoneFlowNode,
   PermissionEffect,
   WorkspaceMode,
 } from './types/schema';
@@ -114,10 +125,15 @@ const THEME_STORAGE_KEY = 'kuznia_opencode_theme_v2';
 const AVATAR_STYLE_STORAGE_KEY = 'kuznia_opencode_avatar_style_v1';
 const SNAP_STORAGE_KEY = 'kuznia_opencode_snap_v1';
 
-type CanvasNode = OpenCodeFlowNode | OpenCodeSkillFlowNode | OpenCodeConfigFlowNode;
+type CanvasNode =
+  | OpenCodeFlowNode
+  | OpenCodeTeamZoneFlowNode
+  | OpenCodeSkillFlowNode
+  | OpenCodeConfigFlowNode;
 
 const nodeTypes: NodeTypes = {
   opencodeAgent: RpgCardNode,
+  opencodeTeamZone: TeamZoneNode,
   opencodeSkill: SkillCardNode,
   opencodeConfig: OpencodeConfigCardNode,
 };
@@ -133,12 +149,65 @@ interface ToastMessage {
 }
 
 interface PersistedWorkspace {
-  teamName: string;
+  teamName?: string;
+  teamZones?: OpenCodeTeamZoneFlowNode[];
   nodes: OpenCodeFlowNode[];
   edges: DelegationFlowEdge[];
   skills: OpenCodeSkillFlowNode[];
   configNodes?: OpenCodeConfigFlowNode[];
   importedBaseConfigObj?: Record<string, unknown> | null;
+}
+
+const DEFAULT_AGENT_WIDTH = 396;
+const DEFAULT_AGENT_HEIGHT = 440;
+
+function reconcileAgentTeamMembership(
+  agentNodes: OpenCodeFlowNode[],
+  zones: OpenCodeTeamZoneFlowNode[]
+): OpenCodeFlowNode[] {
+  let changed = false;
+  const nextNodes = agentNodes.map((node) => {
+    const nw = node.measured?.width ?? DEFAULT_AGENT_WIDTH;
+    const nh = node.measured?.height ?? DEFAULT_AGENT_HEIGHT;
+    const cx = node.position.x + nw / 2;
+    const cy = node.position.y + nh / 2;
+
+    let matchedZoneId: string | undefined;
+    let smallestArea = Infinity;
+
+    for (const zone of zones) {
+      const zw = zone.measured?.width ?? zone.width ?? zone.data.width;
+      const zh = zone.measured?.height ?? zone.height ?? zone.data.height;
+      const inside =
+        cx >= zone.position.x &&
+        cx <= zone.position.x + zw &&
+        cy >= zone.position.y &&
+        cy <= zone.position.y + zh;
+      if (inside) {
+        const area = zw * zh;
+        if (area <= smallestArea) {
+          smallestArea = area;
+          matchedZoneId = zone.id;
+        }
+      }
+    }
+
+    const currentTeamId = node.data.teamId;
+    if (currentTeamId === matchedZoneId) return node;
+    changed = true;
+    const nextData: OpenCodeAgentData = { ...node.data };
+    if (matchedZoneId) {
+      nextData.teamId = matchedZoneId;
+    } else {
+      delete nextData.teamId;
+    }
+    return {
+      ...node,
+      data: nextData,
+    };
+  });
+
+  return changed ? nextNodes : agentNodes;
 }
 
 function StudioWorkspace() {
@@ -178,9 +247,44 @@ function StudioWorkspace() {
           ? parsed.skills
           : createStarterSkillNodes();
         if (Array.isArray(parsed.nodes)) {
+          let loadedNodes: OpenCodeFlowNode[] = parsed.nodes.map((n) => ({
+            ...n,
+            zIndex: 10,
+          }));
+          let loadedZones: OpenCodeTeamZoneFlowNode[] = [];
+
+          if (Array.isArray(parsed.teamZones)) {
+            loadedZones = parsed.teamZones.map((z) => {
+              const w = z.width ?? z.data?.width ?? 528;
+              const h = z.height ?? z.data?.height ?? 1008;
+              return {
+                ...z,
+                type: 'opencodeTeamZone',
+                zIndex: -1,
+                dragHandle: '.team-zone-drag-handle',
+                width: w,
+                height: h,
+                style: { width: w, height: h },
+              };
+            });
+          } else if (
+            typeof parsed.teamName === 'string' &&
+            sanitizeTeamPath(parsed.teamName)
+          ) {
+            const legacyZone = createBoundingTeamZoneForNodes(
+              loadedNodes,
+              parsed.teamName
+            );
+            loadedZones = [legacyZone];
+            loadedNodes = loadedNodes.map((n) => ({
+              ...n,
+              data: { ...n.data, teamId: legacyZone.id },
+            }));
+          }
+
           return {
-            teamName: typeof parsed.teamName === 'string' ? parsed.teamName : 'team',
-            nodes: parsed.nodes,
+            teamZones: loadedZones,
+            nodes: loadedNodes,
             edges: Array.isArray(parsed.edges) ? parsed.edges : [],
             skills: parsedSkills,
             configNodes: Array.isArray(parsed.configNodes) ? parsed.configNodes : [],
@@ -196,7 +300,7 @@ function StudioWorkspace() {
       // fallback to starter state
     }
     return {
-      teamName: 'team',
+      teamZones: [createStarterTeamZoneNode()],
       nodes: [createStarterAgentNode(), createStarterSubagentNode()],
       edges: [createStarterDelegationEdge()],
       skills: createStarterSkillNodes(),
@@ -206,7 +310,8 @@ function StudioWorkspace() {
   }, []);
 
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('agents');
-  const [teamName, setTeamName] = useState<string>(initialWorkspace.teamName);
+  const [teamZones, setTeamZones, onTeamZonesChange] =
+    useNodesState<OpenCodeTeamZoneFlowNode>(initialWorkspace.teamZones ?? []);
   const [nodes, setNodes, onNodesChange] = useNodesState<OpenCodeFlowNode>(
     initialWorkspace.nodes
   );
@@ -220,6 +325,12 @@ function StudioWorkspace() {
   const [importedBaseConfigObj, setImportedBaseConfigObj] = useState<
     Record<string, unknown> | null
   >(initialWorkspace.importedBaseConfigObj ?? null);
+
+  const dragSnapshotRef = useRef<{
+    zoneId: string;
+    startZonePos: { x: number; y: number };
+    members: Array<{ id: string; startPos: { x: number; y: number } }>;
+  } | null>(null);
 
   const [snapEnabled, setSnapEnabled] = useState<boolean>(() => {
     try {
@@ -282,11 +393,11 @@ function StudioWorkspace() {
     }
   }, [snapEnabled]);
 
-  // Zapis stanu sesji (wraz ze współrzędnymi i wyłączonymi kartami config) w localStorage przeglądarki
+  // Zapis stanu sesji (wraz ze współrzędnymi, obszarami zespołów i wyłączonymi kartami config) w localStorage przeglądarki
   useEffect(() => {
     try {
       const payload: PersistedWorkspace = {
-        teamName,
+        teamZones,
         nodes,
         edges,
         skills: skillNodes,
@@ -297,7 +408,7 @@ function StudioWorkspace() {
     } catch {
       // ignore quota error
     }
-  }, [teamName, nodes, edges, skillNodes, configNodes, importedBaseConfigObj]);
+  }, [teamZones, nodes, edges, skillNodes, configNodes, importedBaseConfigObj]);
 
   // Bazowy opencode.json środowiska (bez powielania agentów z agents/*.md)
   const baseOpenCodeJsonObj = useMemo(
@@ -312,8 +423,8 @@ function StudioWorkspace() {
 
   // Opcjonalny jednoplikowy opencode.json (ustawienia środowiska + definicje agentów)
   const openCodeJsonObj = useMemo(
-    () => serializeToOpenCodeJson(nodes, edges, teamName, baseOpenCodeJsonObj),
-    [nodes, edges, teamName, baseOpenCodeJsonObj]
+    () => serializeToOpenCodeJson(nodes, edges, teamZones, baseOpenCodeJsonObj),
+    [nodes, edges, teamZones, baseOpenCodeJsonObj]
   );
 
   const jsonString = useMemo(
@@ -321,10 +432,10 @@ function StudioWorkspace() {
     [openCodeJsonObj]
   );
 
-  // Pliki .md drużyny (.opencode/agents/[team]/<name>.md)
+  // Pliki .md drużyn (.opencode/agents/[team]/<name>.md)
   const markdownFiles = useMemo(
-    () => serializeAgentsToMarkdownFiles(nodes, edges, teamName),
-    [nodes, edges, teamName]
+    () => serializeAgentsToMarkdownFiles(nodes, edges, teamZones),
+    [nodes, edges, teamZones]
   );
 
   // Pliki SKILL.md (.opencode/skills/<name>/SKILL.md)
@@ -342,9 +453,10 @@ function StudioWorkspace() {
         workspaceMode,
         snapEnabled,
         snapGap: SNAP_CARD_GAP,
-        teamName,
+        teamZones,
         locale: localePreference,
         agentNodes: nodes,
+        edges,
         skillNodes,
         configNodes,
       }),
@@ -353,20 +465,47 @@ function StudioWorkspace() {
       activeAvatarStyle,
       workspaceMode,
       snapEnabled,
-      teamName,
+      teamZones,
       localePreference,
       nodes,
+      edges,
       skillNodes,
       configNodes,
     ]
   );
 
+  const teamSlugByNodeId = useMemo(() => {
+    const slugMap = buildAgentTeamSlugMap(nodes, teamZones);
+    const rec: Record<string, string> = {};
+    slugMap.forEach((slug, nodeId) => {
+      rec[nodeId] = slug;
+    });
+    return rec;
+  }, [nodes, teamZones]);
+
+  const memberCountByZoneId = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const zone of teamZones) {
+      counts[zone.id] = 0;
+    }
+    for (const node of nodes) {
+      if (node.data.teamId && node.data.teamId in counts) {
+        counts[node.data.teamId] += 1;
+      }
+    }
+    return counts;
+  }, [nodes, teamZones]);
+
   const availableAgentRefs = useMemo(
     () =>
       Array.from(
-        new Set(nodes.map((n) => resolveAgentRef(n.data.agentKey, teamName)))
+        new Set(
+          nodes.map((n) =>
+            resolveAgentRef(n.data.agentKey, teamSlugByNodeId[n.id] ?? '')
+          )
+        )
       ),
-    [nodes, teamName]
+    [nodes, teamSlugByNodeId]
   );
 
   const availableSkills = useMemo<ProjectSkillOption[]>(() => {
@@ -629,6 +768,9 @@ function StudioWorkspace() {
     ({ nodes: selectedNodes }: { nodes: CanvasNode[] }) => {
       if (selectedNodes.length === 1) {
         const chosen = selectedNodes[0];
+        if (chosen.type === 'opencodeTeamZone') {
+          return;
+        }
         if (chosen.type === 'opencodeConfig') {
           setSelectedEnvFile((prev) =>
             prev.kind === 'opencode_json' ? prev : { kind: 'opencode_json' }
@@ -731,20 +873,129 @@ function StudioWorkspace() {
   const addCardToZone = useCallback(
     (zone: AgentZone) => {
       setNodes((nds) => {
-        const nextNode = createNewAgentNode(zone, nds);
+        const created = createNewAgentNode(zone, nds);
+        const reconciled = reconcileAgentTeamMembership([...nds, created], teamZones);
+        const nextCreated = reconciled[reconciled.length - 1] ?? created;
         requestAnimationFrame(() => {
-          setCenter(nextNode.position.x + 196, nextNode.position.y + 220, {
+          setCenter(nextCreated.position.x + 196, nextCreated.position.y + 220, {
             zoom: 0.85,
             duration: 260,
           });
         });
         return [
-          ...nds.map((n) => ({ ...n, selected: false })),
-          { ...nextNode, selected: true },
+          ...reconciled.slice(0, -1).map((n) => ({ ...n, selected: false })),
+          { ...nextCreated, selected: true },
         ];
       });
     },
-    [setNodes, setCenter]
+    [teamZones, setNodes, setCenter]
+  );
+
+  const addTeamZone = useCallback(() => {
+    setWorkspaceMode('agents');
+    setTeamZones((zones) => {
+      const nextX =
+        zones.length === 0
+          ? -264
+          : Math.ceil(
+              Math.max(
+                ...zones.map(
+                  (z) => z.position.x + (z.measured?.width ?? z.width ?? z.data.width)
+                )
+              ) / SNAP_GRID_SIZE
+            ) *
+              SNAP_GRID_SIZE +
+            72;
+      const newZone = createNewTeamZoneNode(zones, { x: nextX, y: -504 });
+      const nextZones = [
+        ...zones.map((z) => ({ ...z, selected: false })),
+        { ...newZone, selected: true },
+      ];
+      setNodes((nds) => reconcileAgentTeamMembership(nds, nextZones));
+      requestAnimationFrame(() => {
+        setCenter(
+          newZone.position.x + newZone.data.width / 2,
+          newZone.position.y + newZone.data.height / 2,
+          { zoom: 0.68, duration: 280 }
+        );
+      });
+      showToast(
+        `Dodano obszar zespołu „${newZone.data.teamSlug}” (.opencode/agents/${newZone.data.teamSlug}/).`,
+        'success'
+      );
+      return nextZones;
+    });
+  }, [setTeamZones, setNodes, setCenter, showToast]);
+
+  const updateTeamZoneData = useCallback(
+    (zoneId: string, updater: (prev: OpenCodeTeamZoneData) => OpenCodeTeamZoneData) => {
+      setTeamZones((zones) =>
+        zones.map((z) => (z.id === zoneId ? { ...z, data: updater(z.data) } : z))
+      );
+    },
+    [setTeamZones]
+  );
+
+  const commitTeamZoneSlug = useCallback(
+    (zoneId: string, rawSlug: string) => {
+      setTeamZones((zones) => {
+        const others = zones.filter((z) => z.id !== zoneId);
+        const cleaned = sanitizeTeamPath(rawSlug) || 'team';
+        const uniqueSlug = generateUniqueTeamSlug(others, cleaned);
+        return zones.map((z) =>
+          z.id === zoneId ? { ...z, data: { ...z.data, teamSlug: uniqueSlug } } : z
+        );
+      });
+    },
+    [setTeamZones]
+  );
+
+  const resizeTeamZone = useCallback(
+    (
+      zoneId: string,
+      rect: { x: number; y: number; width: number; height: number }
+    ) => {
+      const snapVal = (v: number) =>
+        snapEnabled ? Math.round(v / SNAP_GRID_SIZE) * SNAP_GRID_SIZE : Math.round(v);
+      const nextX = snapVal(rect.x);
+      const nextY = snapVal(rect.y);
+      const nextW = Math.max(444, snapVal(rect.width));
+      const nextH = Math.max(420, snapVal(rect.height));
+
+      setTeamZones((zones) => {
+        const nextZones = zones.map((z) =>
+          z.id === zoneId
+            ? {
+                ...z,
+                position: { x: nextX, y: nextY },
+                width: nextW,
+                height: nextH,
+                style: { width: nextW, height: nextH },
+                data: { ...z.data, width: nextW, height: nextH },
+              }
+            : z
+        );
+        setNodes((nds) => reconcileAgentTeamMembership(nds, nextZones));
+        return nextZones;
+      });
+    },
+    [snapEnabled, setTeamZones, setNodes]
+  );
+
+  const deleteTeamZone = useCallback(
+    (zoneId: string) => {
+      setTeamZones((zones) => zones.filter((z) => z.id !== zoneId));
+      setNodes((nds) =>
+        nds.map((n) => {
+          if (n.data.teamId !== zoneId) return n;
+          const nextData = { ...n.data };
+          delete nextData.teamId;
+          return { ...n, data: nextData };
+        })
+      );
+      setEdges((eds) => eds.filter((e) => e.source !== zoneId && e.target !== zoneId));
+    },
+    [setTeamZones, setNodes, setEdges]
   );
 
   const updateSkillData = useCallback(
@@ -976,9 +1227,17 @@ function StudioWorkspace() {
     (connection: Connection) => {
       if (!connection.source || !connection.target) return;
       if (connection.source === connection.target) return;
+      if (teamZones.some((z) => z.id === connection.source)) return;
 
-      setEdges((eds) =>
-        addEdge(
+      setEdges((eds) => {
+        if (
+          eds.some(
+            (e) => e.source === connection.source && e.target === connection.target
+          )
+        ) {
+          return eds;
+        }
+        return addEdge(
           {
             ...connection,
             id: createId('edge'),
@@ -986,10 +1245,10 @@ function StudioWorkspace() {
             data: { effect: 'allow' },
           },
           eds
-        )
-      );
+        );
+      });
     },
-    [setEdges]
+    [teamZones, setEdges]
   );
 
   const activeCanvasNodes: CanvasNode[] = useMemo(
@@ -998,42 +1257,96 @@ function StudioWorkspace() {
         ? skillNodes
         : workspaceMode === 'config'
           ? configNodes
-          : nodes,
-    [workspaceMode, skillNodes, configNodes, nodes]
+          : [...teamZones, ...nodes],
+    [workspaceMode, skillNodes, configNodes, teamZones, nodes]
   );
   const activeCanvasEdges = workspaceMode === 'agents' ? edges : [];
 
+  const handleNodeDragStart = useCallback<OnNodeDrag<CanvasNode>>(
+    (_event, draggedNode) => {
+      if (draggedNode.type === 'opencodeTeamZone') {
+        const members = nodes
+          .filter((n) => n.data.teamId === draggedNode.id)
+          .map((n) => ({
+            id: n.id,
+            startPos: { x: n.position.x, y: n.position.y },
+          }));
+        dragSnapshotRef.current = {
+          zoneId: draggedNode.id,
+          startZonePos: { x: draggedNode.position.x, y: draggedNode.position.y },
+          members,
+        };
+      } else {
+        dragSnapshotRef.current = null;
+      }
+    },
+    [nodes]
+  );
+
   const handleNodeDrag = useCallback<OnNodeDrag<CanvasNode>>(
     (_event, draggedNode) => {
-      if (!snapEnabled) {
-        if (alignmentGuides.length > 0) {
-          setAlignmentGuides([]);
+      let targetPos = draggedNode.position;
+
+      if (snapEnabled) {
+        const { position, guides } = computeSnapAndGuides(
+          draggedNode,
+          activeCanvasNodes,
+          snapEnabled
+        );
+        targetPos = position;
+        setAlignmentGuides(guides);
+      } else if (alignmentGuides.length > 0) {
+        setAlignmentGuides([]);
+      }
+
+      const snapMoved =
+        targetPos.x !== draggedNode.position.x ||
+        targetPos.y !== draggedNode.position.y;
+
+      if (draggedNode.type === 'opencodeTeamZone') {
+        if (snapMoved) {
+          setTeamZones((zones) =>
+            zones.map((z) =>
+              z.id === draggedNode.id ? { ...z, position: targetPos } : z
+            )
+          );
+        }
+        const snapshot = dragSnapshotRef.current;
+        if (snapshot && snapshot.zoneId === draggedNode.id && snapshot.members.length > 0) {
+          const dx = targetPos.x - snapshot.startZonePos.x;
+          const dy = targetPos.y - snapshot.startZonePos.y;
+          const memberStartMap = new Map(
+            snapshot.members.map((m) => [m.id, m.startPos])
+          );
+          setNodes((nds) =>
+            nds.map((n) => {
+              const startPos = memberStartMap.get(n.id);
+              if (!startPos) return n;
+              return {
+                ...n,
+                position: {
+                  x: startPos.x + dx,
+                  y: startPos.y + dy,
+                },
+              };
+            })
+          );
         }
         return;
       }
 
-      const { position, guides } = computeSnapAndGuides(
-        draggedNode,
-        activeCanvasNodes,
-        snapEnabled
-      );
-      setAlignmentGuides(guides);
-
-      if (
-        position.x !== draggedNode.position.x ||
-        position.y !== draggedNode.position.y
-      ) {
+      if (snapMoved) {
         if (draggedNode.type === 'opencodeConfig') {
           setConfigNodes((cfgs) =>
-            cfgs.map((c) => (c.id === draggedNode.id ? { ...c, position } : c))
+            cfgs.map((c) => (c.id === draggedNode.id ? { ...c, position: targetPos } : c))
           );
         } else if (draggedNode.type === 'opencodeSkill') {
           setSkillNodes((sks) =>
-            sks.map((s) => (s.id === draggedNode.id ? { ...s, position } : s))
+            sks.map((s) => (s.id === draggedNode.id ? { ...s, position: targetPos } : s))
           );
         } else {
           setNodes((nds) =>
-            nds.map((n) => (n.id === draggedNode.id ? { ...n, position } : n))
+            nds.map((n) => (n.id === draggedNode.id ? { ...n, position: targetPos } : n))
           );
         }
       }
@@ -1042,16 +1355,20 @@ function StudioWorkspace() {
       snapEnabled,
       alignmentGuides.length,
       activeCanvasNodes,
+      setTeamZones,
       setConfigNodes,
       setNodes,
       setSkillNodes,
     ]
   );
 
-  // Przeciągnięcie karty przez poziomą linię podziału Y = 0 automatycznie zmienia mode (primary <-> subagent)
+  // Przeciągnięcie karty przez Y = 0 zmienia mode (primary <-> subagent), a położenie w obszarze zespołu przypisuje folder
   const handleNodeDragStop = useCallback<OnNodeDrag<CanvasNode>>(
     (_event, draggedNode) => {
+      const snapshot = dragSnapshotRef.current;
+      dragSnapshotRef.current = null;
       setAlignmentGuides([]);
+
       if (
         draggedNode.type === 'opencodeSkill' ||
         draggedNode.type === 'opencodeConfig'
@@ -1059,26 +1376,68 @@ function StudioWorkspace() {
         return;
       }
 
+      if (draggedNode.type === 'opencodeTeamZone') {
+        const finalZonePos = snapEnabled
+          ? {
+              x: Math.round(draggedNode.position.x / SNAP_GRID_SIZE) * SNAP_GRID_SIZE,
+              y: Math.round(draggedNode.position.y / SNAP_GRID_SIZE) * SNAP_GRID_SIZE,
+            }
+          : draggedNode.position;
+
+        const nextZones = teamZones.map((z) =>
+          z.id === draggedNode.id ? { ...z, position: finalZonePos } : z
+        );
+        setTeamZones(nextZones);
+
+        if (snapshot && snapshot.zoneId === draggedNode.id) {
+          const dx = finalZonePos.x - snapshot.startZonePos.x;
+          const dy = finalZonePos.y - snapshot.startZonePos.y;
+          const memberStartMap = new Map(
+            snapshot.members.map((m) => [m.id, m.startPos])
+          );
+          setNodes((nds) => {
+            const movedNodes = nds.map((n) => {
+              const startPos = memberStartMap.get(n.id);
+              if (!startPos) return n;
+              return {
+                ...n,
+                position: { x: startPos.x + dx, y: startPos.y + dy },
+              };
+            });
+            return reconcileAgentTeamMembership(movedNodes, nextZones);
+          });
+        }
+        return;
+      }
+
       const agentNode = draggedNode as OpenCodeFlowNode;
       const nextZone = resolveZoneFromY(agentNode.position.y, 420);
       const currentZone: AgentZone =
         agentNode.data.mode === 'subagent' ? 'subagent' : 'agent';
+      const modeChanged = currentZone !== nextZone;
+      const nextMode: AgentMode = nextZone === 'subagent' ? 'subagent' : 'primary';
 
-      if (currentZone !== nextZone) {
-        const nextMode = nextZone === 'subagent' ? 'subagent' : 'primary';
-        setNodes((nds) =>
-          nds.map((node) =>
-            node.id === agentNode.id
-              ? {
-                  ...node,
-                  data: {
-                    ...node.data,
-                    mode: nextMode,
-                  },
-                }
-              : node
-          )
-        );
+      setNodes((nds) => {
+        const updated = nds.map((node) => {
+          if (node.id !== agentNode.id) return node;
+          const pos = snapEnabled
+            ? {
+                x: Math.round(agentNode.position.x / SNAP_GRID_SIZE) * SNAP_GRID_SIZE,
+                y: Math.round(agentNode.position.y / SNAP_GRID_SIZE) * SNAP_GRID_SIZE,
+              }
+            : agentNode.position;
+          return {
+            ...node,
+            position: pos,
+            data: modeChanged
+              ? { ...node.data, mode: nextMode }
+              : node.data,
+          };
+        });
+        return reconcileAgentTeamMembership(updated, teamZones);
+      });
+
+      if (modeChanged) {
         showToast(
           `Karta „${agentNode.data.agentKey || 'nowy agent'}” zmieniła strefę na ${
             nextZone === 'agent' ? 'Agenci (mode: primary)' : 'Subagenci (mode: subagent)'
@@ -1087,16 +1446,20 @@ function StudioWorkspace() {
         );
       }
     },
-    [setNodes, showToast]
+    [snapEnabled, teamZones, setTeamZones, setNodes, showToast]
   );
 
   const applyParsedForgeConfig = useCallback(
     (
       rawForgeConfig: string,
       importedNodes: OpenCodeFlowNode[],
-      effectiveTeamName: string
+      importedZones: OpenCodeTeamZoneFlowNode[],
+      importedEdges: DelegationFlowEdge[],
+      legacyTeamNameHint?: string
     ): {
       nodes: OpenCodeFlowNode[];
+      teamZones: OpenCodeTeamZoneFlowNode[];
+      edges: DelegationFlowEdge[];
       status: ForgeConfigLoadStatus;
       suffixNotice: string;
     } => {
@@ -1126,8 +1489,12 @@ function StudioWorkspace() {
       const layoutApplied = applyResilientAgentLayout(
         importedNodes,
         data.agentsLayout,
-        effectiveTeamName,
-        data.agentAvatars
+        importedZones,
+        data.agentAvatars,
+        data.groups,
+        data.groupEdges,
+        legacyTeamNameHint || data.teamName,
+        importedEdges
       );
 
       const suffixMap: Record<ForgeConfigLoadStatus, string> = {
@@ -1140,6 +1507,8 @@ function StudioWorkspace() {
 
       return {
         nodes: layoutApplied.nodes,
+        teamZones: layoutApplied.teamZones,
+        edges: layoutApplied.edges,
         status,
         suffixNotice: suffixMap[status],
       };
@@ -1166,17 +1535,9 @@ function StudioWorkspace() {
         return { ok: false, error: result.error };
       }
 
-      const nextTeamName =
-        result.teamName !== undefined
-          ? sanitizeTeamPath(result.teamName)
-          : preParsedCfg?.data.teamName !== undefined
-            ? preParsedCfg.data.teamName
-            : teamName;
-      if (result.teamName !== undefined || preParsedCfg?.data.teamName !== undefined) {
-        setTeamName(nextTeamName);
-      }
-
       let finalNodes = result.nodes;
+      let finalZones = result.teamZones;
+      let finalEdges = result.edges;
       let notice: string | undefined;
       let toastTone: ToastMessage['tone'] = 'success';
 
@@ -1188,9 +1549,13 @@ function StudioWorkspace() {
           const applied = applyParsedForgeConfig(
             rawForgeConfig,
             result.nodes,
-            nextTeamName
+            result.teamZones,
+            result.edges,
+            result.teamName
           );
           finalNodes = applied.nodes;
+          finalZones = applied.teamZones;
+          finalEdges = applied.edges;
           notice = applied.suffixNotice;
           toastTone = applied.status === 'ok' ? 'success' : 'info';
         }
@@ -1201,8 +1566,9 @@ function StudioWorkspace() {
         setImportedBaseConfigObj(extractGlobalBaseObject(parsedRawObj));
       }
 
+      setTeamZones(finalZones);
       setNodes(finalNodes);
-      setEdges(result.edges);
+      setEdges(finalEdges);
 
       requestAnimationFrame(() => {
         fitView({ padding: 0.25, duration: 260 });
@@ -1217,7 +1583,7 @@ function StudioWorkspace() {
     },
     [
       activeAvatarStyle,
-      teamName,
+      setTeamZones,
       setNodes,
       setEdges,
       fitView,
@@ -1246,17 +1612,9 @@ function StudioWorkspace() {
         return { ok: false, error: result.error };
       }
 
-      const nextTeamName =
-        result.teamName !== undefined
-          ? sanitizeTeamPath(result.teamName)
-          : preParsedCfg?.data.teamName !== undefined
-            ? preParsedCfg.data.teamName
-            : teamName;
-      if (result.teamName !== undefined || preParsedCfg?.data.teamName !== undefined) {
-        setTeamName(nextTeamName);
-      }
-
       let finalNodes = result.nodes;
+      let finalZones = result.teamZones;
+      let finalEdges = result.edges;
       let notice: string | undefined;
       let toastMessage = t('import.loadedTeam', {
         source: sourceLabel,
@@ -1277,9 +1635,13 @@ function StudioWorkspace() {
           const applied = applyParsedForgeConfig(
             rawForgeConfig,
             result.nodes,
-            nextTeamName
+            result.teamZones,
+            result.edges,
+            result.teamName
           );
           finalNodes = applied.nodes;
+          finalZones = applied.teamZones;
+          finalEdges = applied.edges;
           notice = applied.suffixNotice;
           if (applied.status === 'ok') {
             toastMessage = t('import.forgeConfig.ok', {
@@ -1309,8 +1671,9 @@ function StudioWorkspace() {
         }
       }
 
+      setTeamZones(finalZones);
       setNodes(finalNodes);
-      setEdges(result.edges);
+      setEdges(finalEdges);
 
       requestAnimationFrame(() => {
         fitView({ padding: 0.25, duration: 260 });
@@ -1321,7 +1684,7 @@ function StudioWorkspace() {
     },
     [
       activeAvatarStyle,
-      teamName,
+      setTeamZones,
       setNodes,
       setEdges,
       fitView,
@@ -1339,16 +1702,17 @@ function StudioWorkspace() {
       setConfigNodes([]);
 
       if (mode === 'starter') {
+        const starterZone = createStarterTeamZoneNode();
         const starterAgent = createStarterAgentNode();
         const starterSubagent = createStarterSubagentNode();
-        setTeamName('team');
+        setTeamZones([starterZone]);
         setNodes([starterAgent, starterSubagent]);
         setEdges([createStarterDelegationEdge()]);
         setSkillNodes(createStarterSkillNodes());
         setSelectedEnvFile({ kind: 'agent_md', nodeId: starterAgent.id });
         showToast(t('project.resetStarter'), 'success');
       } else {
-        setTeamName('');
+        setTeamZones([]);
         setNodes([]);
         setEdges([]);
         setSkillNodes([]);
@@ -1360,7 +1724,7 @@ function StudioWorkspace() {
         fitView({ padding: 0.3, duration: 260 });
       });
     },
-    [setNodes, setEdges, setSkillNodes, setConfigNodes, fitView, showToast, t]
+    [setTeamZones, setNodes, setEdges, setSkillNodes, setConfigNodes, fitView, showToast, t]
   );
 
   const handleApplyPreset = useCallback(
@@ -1371,6 +1735,7 @@ function StudioWorkspace() {
       const avatarStyle = parsedForge?.data.avatarStyle ?? activeAvatarStyle;
 
       let nextNodes: OpenCodeFlowNode[] = [];
+      let nextZones: OpenCodeTeamZoneFlowNode[] = [];
       let nextEdges: DelegationFlowEdge[] = [];
       let nextTeam = sanitizeTeamPath(preset.teamName);
 
@@ -1378,6 +1743,7 @@ function StudioWorkspace() {
         const parsedTeam = parseMarkdownTeamFiles(preset.agentFiles, avatarStyle);
         if (parsedTeam.ok) {
           nextNodes = parsedTeam.nodes;
+          nextZones = parsedTeam.teamZones;
           nextEdges = parsedTeam.edges;
           if (parsedTeam.teamName !== undefined && parsedTeam.teamName !== '') {
             nextTeam = sanitizeTeamPath(parsedTeam.teamName);
@@ -1387,6 +1753,7 @@ function StudioWorkspace() {
         const parsedJson = parseOpenCodeJson(preset.opencodeJsonRaw, avatarStyle);
         if (parsedJson.ok) {
           nextNodes = parsedJson.nodes;
+          nextZones = parsedJson.teamZones;
           nextEdges = parsedJson.edges;
           if (parsedJson.teamName !== undefined) {
             nextTeam = sanitizeTeamPath(parsedJson.teamName);
@@ -1431,15 +1798,28 @@ function StudioWorkspace() {
         const layoutRes = applyResilientAgentLayout(
           nextNodes,
           parsedForge.data.agentsLayout,
-          nextTeam,
-          parsedForge.data.agentAvatars
+          nextZones,
+          parsedForge.data.agentAvatars,
+          parsedForge.data.groups,
+          parsedForge.data.groupEdges,
+          nextTeam || parsedForge.data.teamName,
+          nextEdges
         );
         nextNodes = layoutRes.nodes;
+        nextZones = layoutRes.teamZones;
+        nextEdges = layoutRes.edges;
+      } else if (nextZones.length === 0 && nextTeam) {
+        const migratedZone = createBoundingTeamZoneForNodes(nextNodes, nextTeam);
+        nextZones = [migratedZone];
+        nextNodes = nextNodes.map((n) => ({
+          ...n,
+          data: { ...n.data, teamId: migratedZone.id },
+        }));
       }
 
       setAlignmentGuides([]);
       setWorkspaceMode('agents');
-      setTeamName(nextTeam);
+      setTeamZones(nextZones);
       setNodes(nextNodes);
       setEdges(nextEdges);
       setSkillNodes(nextSkills);
@@ -1466,6 +1846,7 @@ function StudioWorkspace() {
     },
     [
       activeAvatarStyle,
+      setTeamZones,
       setNodes,
       setEdges,
       setSkillNodes,
@@ -1503,6 +1884,13 @@ function StudioWorkspace() {
         zip.file(mdFile.archivePath, mdFile.content);
       }
 
+      for (const zone of teamZones) {
+        const slug = sanitizeTeamPath(zone.data.teamSlug);
+        if (slug) {
+          zip.folder(`.opencode/agents/${slug}`);
+        }
+      }
+
       if (skillFiles.length > 0) {
         for (const skillFile of skillFiles) {
           zip.file(skillFile.archivePath, skillFile.content);
@@ -1526,33 +1914,38 @@ function StudioWorkspace() {
       const url = URL.createObjectURL(content);
       const link = document.createElement('a');
       link.href = url;
-      const cleanTeam = sanitizeTeamPath(teamName);
-      link.download = cleanTeam
-        ? `opencode-${cleanTeam.replace(/\//g, '-')}.zip`
+      const singleSlug =
+        teamZones.length === 1 ? sanitizeTeamPath(teamZones[0].data.teamSlug) : '';
+      link.download = singleSlug
+        ? `opencode-${singleSlug.replace(/\//g, '-')}.zip`
         : 'opencode-env.zip';
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
       showToast(
-        `Spakowano środowisko .opencode (${markdownFiles.length} agentów .md, ${skillFiles.length} SKILL.md, opencode-forge/).`,
+        `Spakowano środowisko .opencode (${markdownFiles.length} agentów .md, ${teamZones.length} zespołów, ${skillFiles.length} SKILL.md, opencode-forge/).`,
         'success'
       );
     } catch {
       showToast('Nie udało się wygenerować paczki ZIP.', 'error');
     }
-  }, [baseJsonString, markdownFiles, skillFiles, forgeConfigString, teamName, showToast]);
+  }, [baseJsonString, markdownFiles, teamZones, skillFiles, forgeConfigString, showToast]);
 
   const handleSaveToDiskFolder = useCallback(async () => {
     try {
+      const emptyTeamDirs = teamZones
+        .map((z) => sanitizeTeamPath(z.data.teamSlug))
+        .filter(Boolean);
       const folderName = await writeTeamFilesToPickedDirectory(
         markdownFiles,
         baseJsonString,
         skillFiles,
-        forgeConfigString
+        forgeConfigString,
+        emptyTeamDirs
       );
       showToast(
-        `Zapisano środowisko ${folderName} (${markdownFiles.length} agentów .md, ${skillFiles.length} SKILL.md, opencode-forge/).`,
+        `Zapisano środowisko ${folderName} (${markdownFiles.length} agentów .md, ${teamZones.length} zespołów, ${skillFiles.length} SKILL.md, opencode-forge/).`,
         'success'
       );
     } catch (err) {
@@ -1562,7 +1955,7 @@ function StudioWorkspace() {
         'error'
       );
     }
-  }, [baseJsonString, markdownFiles, skillFiles, forgeConfigString, showToast]);
+  }, [baseJsonString, markdownFiles, teamZones, skillFiles, forgeConfigString, showToast]);
 
   const handleActiveNodesChange = useCallback<OnNodesChange<CanvasNode>>(
     (changes) => {
@@ -1571,15 +1964,60 @@ function StudioWorkspace() {
       } else if (workspaceMode === 'config') {
         (onConfigNodesChange as OnNodesChange<CanvasNode>)(changes);
       } else {
-        (onNodesChange as OnNodesChange<CanvasNode>)(changes);
+        const zoneIds = new Set(teamZones.map((z) => z.id));
+        const zoneChanges: NodeChange<OpenCodeTeamZoneFlowNode>[] = [];
+        const agentChanges: NodeChange<OpenCodeFlowNode>[] = [];
+        const removedZoneIds: string[] = [];
+        const removedAgentIds: string[] = [];
+
+        for (const change of changes) {
+          const targetId = 'id' in change ? change.id : '';
+          if (targetId && zoneIds.has(targetId)) {
+            if (change.type === 'remove') {
+              removedZoneIds.push(targetId);
+            } else {
+              zoneChanges.push(change as NodeChange<OpenCodeTeamZoneFlowNode>);
+            }
+          } else {
+            if (change.type === 'remove' && targetId) {
+              removedAgentIds.push(targetId);
+            }
+            agentChanges.push(change as NodeChange<OpenCodeFlowNode>);
+          }
+        }
+
+        if (zoneChanges.length > 0) {
+          onTeamZonesChange(new NodeChangeset(zoneChanges));
+        }
+        if (agentChanges.length > 0) {
+          onNodesChange(new NodeChangeset(agentChanges));
+        }
+        for (const zId of removedZoneIds) {
+          deleteTeamZone(zId);
+        }
+        if (removedAgentIds.length > 0) {
+          const removedSet = new Set(removedAgentIds);
+          setEdges((eds) =>
+            eds.filter((e) => !removedSet.has(e.source) && !removedSet.has(e.target))
+          );
+        }
       }
     },
-    [workspaceMode, onNodesChange, onSkillNodesChange, onConfigNodesChange]
+    [
+      workspaceMode,
+      teamZones,
+      onTeamZonesChange,
+      onNodesChange,
+      onSkillNodesChange,
+      onConfigNodesChange,
+      deleteTeamZone,
+      setEdges,
+    ]
   );
 
   const edgeRoutes = useMemo(
-    () => computeEdgeRoutingMap(nodes, edges),
-    [nodes, edges]
+    () => computeEdgeRoutingMap(nodes, edges, teamZones, activeTheme),
+    [nodes, edges, teamZones, activeTheme]
   );
 
   const enabledConfigCount = useMemo(
@@ -1601,9 +2039,9 @@ function StudioWorkspace() {
 
   const easterEggAvatarsUnlocked = useMemo(
     () =>
-      teamName.trim().toLowerCase() === 'heroes' ||
+      teamZones.some((z) => sanitizeTeamPath(z.data.teamSlug) === 'heroes') ||
       nodes.some((n) => isHiddenEasterEggAvatarId(n.data.avatarId)),
-    [teamName, nodes]
+    [teamZones, nodes]
   );
 
   useEffect(() => {
@@ -1614,17 +2052,23 @@ function StudioWorkspace() {
 
   const contextValue = useMemo(
     () => ({
-      teamName,
+      activeTheme,
       activeAvatarStyle,
       easterEggAvatarsUnlocked,
       availableSkills,
       availableAgentRefs,
+      teamSlugByNodeId,
+      memberCountByZoneId,
       edgeRoutes,
       updateCardData,
       duplicateCard,
       deleteCard,
       addCardToZone,
       toggleAgentSkill,
+      updateTeamZoneData,
+      commitTeamZoneSlug,
+      resizeTeamZone,
+      deleteTeamZone,
       updateSkillData,
       duplicateSkill,
       deleteSkill,
@@ -1640,17 +2084,23 @@ function StudioWorkspace() {
       openSkillModal: setSkillModalNodeId,
     }),
     [
-      teamName,
+      activeTheme,
       activeAvatarStyle,
       easterEggAvatarsUnlocked,
       availableSkills,
       availableAgentRefs,
+      teamSlugByNodeId,
+      memberCountByZoneId,
       edgeRoutes,
       updateCardData,
       duplicateCard,
       deleteCard,
       addCardToZone,
       toggleAgentSkill,
+      updateTeamZoneData,
+      commitTeamZoneSlug,
+      resizeTeamZone,
+      deleteTeamZone,
       updateSkillData,
       duplicateSkill,
       deleteSkill,
@@ -1673,8 +2123,8 @@ function StudioWorkspace() {
           onChangeTheme={setActiveTheme}
           activeAvatarStyle={activeAvatarStyle}
           onChangeAvatarStyle={setActiveAvatarStyle}
-          teamName={teamName}
-          onChangeTeamName={setTeamName}
+          teamZoneCount={teamZones.length}
+          onAddTeamZone={addTeamZone}
           workspaceMode={workspaceMode}
           onChangeWorkspaceMode={handleChangeWorkspaceMode}
           agentTotalCount={nodes.length}
@@ -1711,6 +2161,7 @@ function StudioWorkspace() {
             onNodesChange={handleActiveNodesChange}
             onEdgesChange={workspaceMode === 'agents' ? onEdgesChange : undefined}
             onConnect={workspaceMode === 'agents' ? onConnect : undefined}
+            onNodeDragStart={handleNodeDragStart}
             onNodeDrag={handleNodeDrag}
             onNodeDragStop={handleNodeDragStop}
             onSelectionChange={handleCanvasSelectionChange}
@@ -1754,6 +2205,10 @@ function StudioWorkspace() {
               pannable
               zoomable
               nodeColor={(node) => {
+                if (node.type === 'opencodeTeamZone') {
+                  const zoneData = node.data as OpenCodeTeamZoneData | undefined;
+                  return getTeamZoneColorTokens(zoneData?.colorId, activeTheme).accent;
+                }
                 if (node.type === 'opencodeConfig') {
                   return 'var(--accent-config)';
                 }
@@ -1798,7 +2253,10 @@ function StudioWorkspace() {
             isOpen={isOptionsDrawerOpen}
             onClose={() => setIsOptionsDrawerOpen(false)}
             hasExistingWork={
-              nodes.length > 0 || skillNodes.length > 0 || configNodes.length > 0
+              nodes.length > 0 ||
+              teamZones.length > 0 ||
+              skillNodes.length > 0 ||
+              configNodes.length > 0
             }
             onCreateNewProject={handleCreateNewProject}
             onApplyPreset={handleApplyPreset}
@@ -1820,7 +2278,7 @@ function StudioWorkspace() {
           <EnvironmentTreePanel
             isOpen={isOutputDrawerOpen && isTreePanelOpen}
             onClose={() => setIsTreePanelOpen(false)}
-            teamName={teamName}
+            teamZones={teamZones}
             workspaceMode={workspaceMode}
             markdownFiles={markdownFiles}
             skillFiles={skillFiles}

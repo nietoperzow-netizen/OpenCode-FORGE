@@ -1,10 +1,12 @@
 import { createContext, useContext } from 'react';
 import type { AvatarStyleFilter } from '../data/avatarLibrary';
+import type { ThemeId } from '../theme/palettes';
 import type {
   AgentZone,
   OpenCodeAgentData,
   OpenCodeConfigCardData,
   OpenCodeSkillData,
+  OpenCodeTeamZoneData,
   PermissionEffect,
 } from '../types/schema';
 import type { EdgeRouteHint } from '../utils/edgeRouting';
@@ -17,11 +19,13 @@ export interface ProjectSkillOption {
 }
 
 export interface CanvasActionsContextValue {
-  teamName: string;
+  activeTheme: ThemeId;
   activeAvatarStyle: AvatarStyleFilter;
   easterEggAvatarsUnlocked: boolean;
   availableSkills: ProjectSkillOption[];
   availableAgentRefs: string[];
+  teamSlugByNodeId: Record<string, string>;
+  memberCountByZoneId: Record<string, number>;
   edgeRoutes: Record<string, EdgeRouteHint>;
   updateCardData: (
     cardId: string,
@@ -31,6 +35,16 @@ export interface CanvasActionsContextValue {
   deleteCard: (cardId: string) => void;
   addCardToZone: (zone: AgentZone) => void;
   toggleAgentSkill: (cardId: string, skillKey: string) => void;
+  updateTeamZoneData: (
+    zoneId: string,
+    updater: (prev: OpenCodeTeamZoneData) => OpenCodeTeamZoneData
+  ) => void;
+  commitTeamZoneSlug: (zoneId: string, rawSlug: string) => void;
+  resizeTeamZone: (
+    zoneId: string,
+    rect: { x: number; y: number; width: number; height: number }
+  ) => void;
+  deleteTeamZone: (zoneId: string) => void;
   updateSkillData: (
     skillId: string,
     updater: (prev: OpenCodeSkillData) => OpenCodeSkillData

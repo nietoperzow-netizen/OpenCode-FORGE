@@ -40,7 +40,7 @@ export const UNKNOWN_AVATAR_DEF: AvatarDefinition = {
   category: 'cyberpunk-command',
   tags: ['monochrome', 'pixel-art', 'unknown', 'placeholder'],
   roleKeywords: [],
-  src: '/api/avatars/system-unknown',
+  src: '/src/assets/images/avatar_system_unknown_00.jpg',
 };
 
 /**
@@ -75,7 +75,7 @@ export const AVATAR_LIBRARY: AvatarDefinition[] = [
       'deploy',
       'release',
     ],
-    src: '/api/avatars/file/public/cyberpunk/avatar_cyberpunk_tactician_01.jpg',
+    src: '/src/assets/images/avatar/cyberpunk/avatar_cyberpunk_tactician_01.jpg',
   },
   {
     id: 'agent_netrunner',
@@ -105,7 +105,7 @@ export const AVATAR_LIBRARY: AvatarDefinition[] = [
       'cli',
       'build',
     ],
-    src: '/api/avatars/file/public/cyberpunk/avatar_cyberpunk_netrunner_02.jpg',
+    src: '/src/assets/images/avatar/cyberpunk/avatar_cyberpunk_netrunner_02.jpg',
   },
   {
     id: 'agent_architect',
@@ -130,7 +130,7 @@ export const AVATAR_LIBRARY: AvatarDefinition[] = [
       'structure',
       'architektura',
     ],
-    src: '/api/avatars/file/public/cyberpunk/avatar_cyberpunk_architect_03.jpg',
+    src: '/src/assets/images/avatar/cyberpunk/avatar_cyberpunk_architect_03.jpg',
   },
   {
     id: 'subagent_scout',
@@ -158,7 +158,7 @@ export const AVATAR_LIBRARY: AvatarDefinition[] = [
       'find',
       'znajdz',
     ],
-    src: '/api/avatars/file/public/cyberpunk/avatar_cyberpunk_scout_04.jpg',
+    src: '/src/assets/images/avatar/cyberpunk/avatar_cyberpunk_scout_04.jpg',
   },
   {
     id: 'subagent_sentinel',
@@ -186,7 +186,7 @@ export const AVATAR_LIBRARY: AvatarDefinition[] = [
       'check',
       'e2e',
     ],
-    src: '/api/avatars/file/public/cyberpunk/avatar_cyberpunk_sentinel_05.jpg',
+    src: '/src/assets/images/avatar/cyberpunk/avatar_cyberpunk_sentinel_05.jpg',
   },
   {
     id: 'subagent_analyst',
@@ -215,7 +215,7 @@ export const AVATAR_LIBRARY: AvatarDefinition[] = [
       'database',
       'baza',
     ],
-    src: '/api/avatars/file/public/cyberpunk/avatar_cyberpunk_analyst_06.jpg',
+    src: '/src/assets/images/avatar/cyberpunk/avatar_cyberpunk_analyst_06.jpg',
   },
 
   // Seria: THE OFFICE (4 portrety)
@@ -247,7 +247,7 @@ export const AVATAR_LIBRARY: AvatarDefinition[] = [
       'plan',
       'coder',
     ],
-    src: '/api/avatars/file/public/office/avatar_office_boss_01.jpg',
+    src: '/src/assets/images/avatar/office/avatar_office_boss_01.jpg',
   },
   {
     id: 'agent_office_comms',
@@ -278,7 +278,7 @@ export const AVATAR_LIBRARY: AvatarDefinition[] = [
       'pomoc',
       'chat',
     ],
-    src: '/api/avatars/file/public/office/avatar_office_comms_02.jpg',
+    src: '/src/assets/images/avatar/office/avatar_office_comms_02.jpg',
   },
   {
     id: 'subagent_office_enforcer',
@@ -308,7 +308,7 @@ export const AVATAR_LIBRARY: AvatarDefinition[] = [
       'regu',
       'deny',
     ],
-    src: '/api/avatars/file/public/office/avatar_office_enforcer_03.jpg',
+    src: '/src/assets/images/avatar/office/avatar_office_enforcer_03.jpg',
   },
   {
     id: 'subagent_office_prankster',
@@ -338,7 +338,7 @@ export const AVATAR_LIBRARY: AvatarDefinition[] = [
       'data',
       'dane',
     ],
-    src: '/api/avatars/file/public/office/avatar_office_prankster_04.jpg',
+    src: '/src/assets/images/avatar/office/avatar_office_prankster_04.jpg',
   },
 ];
 
@@ -349,8 +349,8 @@ export const AVATAR_STYLE_OPTIONS: AvatarStyleOption[] = [
     description: 'Miks portretów ze wszystkich kolekcji',
     count: AVATAR_LIBRARY.length,
     previews: [
-      '/api/avatars/file/public/cyberpunk/avatar_cyberpunk_tactician_01.jpg',
-      '/api/avatars/file/public/office/avatar_office_boss_01.jpg',
+      '/src/assets/images/avatar/cyberpunk/avatar_cyberpunk_tactician_01.jpg',
+      '/src/assets/images/avatar/office/avatar_office_boss_01.jpg',
     ],
   },
   {
@@ -359,8 +359,8 @@ export const AVATAR_STYLE_OPTIONS: AvatarStyleOption[] = [
     description: 'Klasyczne jednostki taktyczne i hakerskie',
     count: AVATAR_LIBRARY.filter((a) => a.style === 'cyberpunk').length,
     previews: [
-      '/api/avatars/file/public/cyberpunk/avatar_cyberpunk_tactician_01.jpg',
-      '/api/avatars/file/public/cyberpunk/avatar_cyberpunk_netrunner_02.jpg',
+      '/src/assets/images/avatar/cyberpunk/avatar_cyberpunk_tactician_01.jpg',
+      '/src/assets/images/avatar/cyberpunk/avatar_cyberpunk_netrunner_02.jpg',
     ],
   },
   {
@@ -369,8 +369,8 @@ export const AVATAR_STYLE_OPTIONS: AvatarStyleOption[] = [
     description: 'Biurowa załoga w monochromatycznym pixel arcie',
     count: AVATAR_LIBRARY.filter((a) => a.style === 'office').length,
     previews: [
-      '/api/avatars/file/public/office/avatar_office_boss_01.jpg',
-      '/api/avatars/file/public/office/avatar_office_enforcer_03.jpg',
+      '/src/assets/images/avatar/office/avatar_office_boss_01.jpg',
+      '/src/assets/images/avatar/office/avatar_office_enforcer_03.jpg',
     ],
   },
 ];
@@ -503,7 +503,7 @@ const HIDDEN_EASTER_EGG_AVATARS: AvatarDefinition[] = [
     category: 'cyberpunk-command',
     tags: ['easter-egg', 'marta', 'formal-safety'],
     roleKeywords: [],
-    src: '/api/avatars/file/hidden/heroes/avatar_marta_formal_safety.jpg',
+    src: '/src/assets/images/avatar-hidden/heroes/avatar_marta_formal_safety.jpg',
   },
   {
     id: 'ee_marta_sap_erp_hero',
@@ -514,7 +514,7 @@ const HIDDEN_EASTER_EGG_AVATARS: AvatarDefinition[] = [
     category: 'cyberpunk-netrunner',
     tags: ['easter-egg', 'marta', 'sap-erp'],
     roleKeywords: [],
-    src: '/api/avatars/file/hidden/heroes/avatar_marta_sap_erp_hero.jpg',
+    src: '/src/assets/images/avatar-hidden/heroes/avatar_marta_sap_erp_hero.jpg',
   },
   {
     id: 'ee_marta_rat',
@@ -525,7 +525,7 @@ const HIDDEN_EASTER_EGG_AVATARS: AvatarDefinition[] = [
     category: 'cyberpunk-recon',
     tags: ['easter-egg', 'marta', 'rat'],
     roleKeywords: [],
-    src: '/api/avatars/file/hidden/heroes/avatar_marta_rat.jpg',
+    src: '/src/assets/images/avatar-hidden/heroes/avatar_marta_rat.jpg',
   },
   {
     id: 'ee_marta_moto',
@@ -536,7 +536,7 @@ const HIDDEN_EASTER_EGG_AVATARS: AvatarDefinition[] = [
     category: 'cyberpunk-recon',
     tags: ['easter-egg', 'marta', 'moto'],
     roleKeywords: [],
-    src: '/api/avatars/file/hidden/heroes/avatar_marta_moto.jpg',
+    src: '/src/assets/images/avatar-hidden/heroes/avatar_marta_moto.jpg',
   },
   {
     id: 'ee_rebel_sexy_goldblond',
@@ -547,7 +547,7 @@ const HIDDEN_EASTER_EGG_AVATARS: AvatarDefinition[] = [
     category: 'cyberpunk-netrunner',
     tags: ['easter-egg', 'marta', 'rebel'],
     roleKeywords: [],
-    src: '/api/avatars/file/hidden/heroes/avatar_rebel_sexy_goldblond.png',
+    src: '/src/assets/images/avatar-hidden/heroes/avatar_rebel_sexy_goldblond.png',
   },
 ];
 
@@ -588,6 +588,21 @@ function humanizeDynamicName(raw: string): string {
     .join(' ');
 }
 
+const STATIC_PUBLIC_AVATAR_FILES = import.meta.glob(
+  '/src/assets/images/avatar/*/*.{jpg,jpeg,png,webp,JPG,JPEG,PNG,WEBP}',
+  { eager: true, query: '?url', import: 'default' }
+) as Record<string, string>;
+
+const STATIC_CATEGORY_LABELS: Record<string, string> = {
+  cyberpunk: 'Cyberpunk',
+  office: 'The Office',
+};
+
+const STATIC_CATEGORY_DESCRIPTIONS: Record<string, string> = {
+  cyberpunk: 'Klasyczne jednostki taktyczne i hakerskie',
+  office: 'Biurowa załoga w monochromatycznym pixel arcie',
+};
+
 function reconstructDynamicServerAvatar(id: string): AvatarDefinition | null {
   const match = id.match(/^(fs|ee):([^:]+):([^:]+)$/);
   if (!match) return null;
@@ -596,6 +611,7 @@ function reconstructDynamicServerAvatar(id: string): AvatarDefinition | null {
     return null;
   }
   const scope = prefix === 'ee' ? 'hidden' : 'public';
+  const baseFolder = scope === 'hidden' ? 'avatar-hidden' : 'avatar';
   return {
     id,
     label: humanizeDynamicName(filename) || filename,
@@ -605,9 +621,107 @@ function reconstructDynamicServerAvatar(id: string): AvatarDefinition | null {
     category: 'cyberpunk-command',
     tags: [scope, category],
     roleKeywords: [],
-    src: `/api/avatars/file/${scope}/${encodeURIComponent(category)}/${encodeURIComponent(
+    src: `/src/assets/images/${baseFolder}/${encodeURIComponent(category)}/${encodeURIComponent(
       filename
     )}`,
+  };
+}
+
+function buildStaticAvatarCatalog(includeHidden: boolean): ServerAvatarsApiResponse {
+  const builtinBySrc = new Map(
+    AVATAR_LIBRARY.map((item) => [item.src.toLowerCase(), item])
+  );
+  const grouped = new Map<string, ServerAvatarItem[]>();
+
+  for (const [filePath, resolvedUrl] of Object.entries(STATIC_PUBLIC_AVATAR_FILES).sort(
+    ([a], [b]) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+  )) {
+    const match = filePath.match(
+      /^\/src\/assets\/images\/avatar\/([^/]+)\/([^/]+)$/
+    );
+    if (!match) continue;
+    const [, category, filename] = match;
+    if (!/^avatar_[a-zA-Z0-9_.-]+\.(jpe?g|png|webp)$/i.test(filename)) continue;
+
+    const src =
+      typeof resolvedUrl === 'string' && resolvedUrl.length > 0
+        ? resolvedUrl
+        : `/src/assets/images/avatar/${encodeURIComponent(category)}/${encodeURIComponent(
+            filename
+          )}`;
+    const builtin = builtinBySrc.get(filePath.toLowerCase());
+    const categoryLabel =
+      STATIC_CATEGORY_LABELS[category.toLowerCase()] ?? humanizeDynamicName(category);
+
+    const item: ServerAvatarItem = {
+      id: builtin?.id ?? `fs:${category}:${filename}`,
+      label: builtin?.label ?? humanizeDynamicName(filename),
+      category,
+      categoryLabel,
+      scope: 'public',
+      preserveColors: !builtin,
+      src,
+    };
+
+    const list = grouped.get(category) ?? [];
+    list.push(item);
+    grouped.set(category, list);
+  }
+
+  const sortedCategoryIds = Array.from(grouped.keys()).sort((a, b) => {
+    const priority: Record<string, number> = { cyberpunk: 0, office: 1 };
+    const pa = priority[a.toLowerCase()] ?? 50;
+    const pb = priority[b.toLowerCase()] ?? 50;
+    if (pa !== pb) return pa - pb;
+    return a.localeCompare(b, undefined, { sensitivity: 'base' });
+  });
+
+  const categories: ServerAvatarCategory[] = [];
+  const avatars: ServerAvatarItem[] = [];
+
+  for (const catId of sortedCategoryIds) {
+    const items = grouped.get(catId) ?? [];
+    if (items.length === 0) continue;
+    const label =
+      STATIC_CATEGORY_LABELS[catId.toLowerCase()] ?? humanizeDynamicName(catId);
+    const description =
+      STATIC_CATEGORY_DESCRIPTIONS[catId.toLowerCase()] ?? `Kolekcja · ${label}`;
+
+    categories.push({
+      id: catId,
+      label,
+      description,
+      scope: 'public',
+      count: items.length,
+    });
+    avatars.push(...items);
+  }
+
+  if (includeHidden && HIDDEN_EASTER_EGG_AVATARS.length > 0) {
+    categories.push({
+      id: 'hidden:heroes',
+      label: 'Brave & Sexy Heroes',
+      description: 'Tajna drużyna Marty B · specjalne portrety',
+      scope: 'hidden',
+      count: HIDDEN_EASTER_EGG_AVATARS.length,
+    });
+    for (const hero of HIDDEN_EASTER_EGG_AVATARS) {
+      avatars.push({
+        id: hero.id,
+        label: hero.label,
+        category: 'hidden:heroes',
+        categoryLabel: 'Brave & Sexy Heroes',
+        scope: 'hidden',
+        preserveColors: true,
+        src: hero.src,
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    categories,
+    avatars,
   };
 }
 
@@ -630,27 +744,34 @@ export function registerServerAvatars(items: ServerAvatarItem[]): void {
 export async function fetchServerAvatars(
   includeHidden: boolean
 ): Promise<ServerAvatarsApiResponse> {
-  const url = new URL('/api/avatars', window.location.origin);
-  if (includeHidden) {
-    url.searchParams.set('includeHidden', '1');
+  try {
+    const url = new URL('/api/avatars', window.location.origin);
+    if (includeHidden) {
+      url.searchParams.set('includeHidden', '1');
+    }
+    const res = await fetch(url.toString(), {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    const contentType = res.headers.get('content-type') ?? '';
+    if (res.ok && contentType.includes('application/json')) {
+      const body = (await res.json()) as Partial<ServerAvatarsApiResponse> | null;
+      if (body && Array.isArray(body.categories) && Array.isArray(body.avatars)) {
+        registerServerAvatars(body.avatars);
+        return {
+          ok: true,
+          categories: body.categories,
+          avatars: body.avatars,
+        };
+      }
+    }
+  } catch {
+    // Fallback na statyczną galerię przy hostingu bez backendu Express (np. Vercel)
   }
-  const res = await fetch(url.toString(), {
-    headers: { Accept: 'application/json' },
-    cache: 'no-store',
-  });
-  if (!res.ok) {
-    throw new Error(`Nie udało się wczytać galerii avatarów (HTTP ${res.status}).`);
-  }
-  const body = (await res.json()) as Partial<ServerAvatarsApiResponse> | null;
-  if (!body || !Array.isArray(body.categories) || !Array.isArray(body.avatars)) {
-    throw new Error('Nieprawidłowa odpowiedź serwera podczas odczytu avatarów.');
-  }
-  registerServerAvatars(body.avatars);
-  return {
-    ok: true,
-    categories: body.categories,
-    avatars: body.avatars,
-  };
+
+  const staticCatalog = buildStaticAvatarCatalog(includeHidden);
+  registerServerAvatars(staticCatalog.avatars);
+  return staticCatalog;
 }
 
 export function isHiddenEasterEggAvatarId(id: string | undefined): boolean {

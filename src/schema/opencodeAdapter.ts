@@ -1,3 +1,4 @@
+import { TEAM_ZONE_COLOR_IDS } from '../theme/palettes';
 import type {
   AgentMode,
   AgentZone,
@@ -9,8 +10,10 @@ import type {
   OpenCodeAgentData,
   OpenCodeFlowNode,
   OpenCodeSkillFlowNode,
+  OpenCodeTeamZoneFlowNode,
   PermissionEffect,
   PermissionRule,
+  TeamZoneColorId,
 } from '../types/schema';
 import {
   UNKNOWN_AVATAR_ID,
@@ -144,13 +147,109 @@ export function getZoneFromMode(mode: AgentMode): AgentZone {
   return mode === 'subagent' ? 'subagent' : 'agent';
 }
 
+export function buildAgentTeamSlugMap(
+  nodes: OpenCodeFlowNode[],
+  teamZones: OpenCodeTeamZoneFlowNode[]
+): Map<string, string> {
+  const zoneSlugById = new Map<string, string>();
+  for (const zone of teamZones) {
+    zoneSlugById.set(zone.id, sanitizeTeamPath(zone.data.teamSlug));
+  }
+  const map = new Map<string, string>();
+  for (const node of nodes) {
+    const slug = node.data.teamId ? zoneSlugById.get(node.data.teamId) ?? '' : '';
+    map.set(node.id, slug);
+  }
+  return map;
+}
+
+export function generateUniqueTeamSlug(
+  existingZones: OpenCodeTeamZoneFlowNode[],
+  preferred = 'team'
+): string {
+  const used = new Set(
+    existingZones.map((z) => sanitizeTeamPath(z.data.teamSlug)).filter(Boolean)
+  );
+  const base = sanitizeTeamPath(preferred) || 'team';
+  if (!used.has(base)) return base;
+  let counter = 1;
+  while (used.has(`${base}-${counter}`)) {
+    counter += 1;
+  }
+  return `${base}-${counter}`;
+}
+
+export function createStarterTeamZoneNode(): OpenCodeTeamZoneFlowNode {
+  return {
+    id: 'zone_starter_team',
+    type: 'opencodeTeamZone',
+    position: { x: -264, y: -936 },
+    zIndex: -1,
+    dragHandle: '.team-zone-drag-handle',
+    width: 528,
+    height: 1632,
+    style: { width: 528, height: 1632 },
+    data: {
+      teamSlug: 'team',
+      description: 'Domyślny zespół startowy',
+      colorId: 'phosphor',
+      width: 528,
+      height: 1632,
+    },
+  };
+}
+
+export function createNewTeamZoneNode(
+  existingZones: OpenCodeTeamZoneFlowNode[],
+  options?: {
+    teamSlug?: string;
+    description?: string;
+    colorId?: TeamZoneColorId;
+    x?: number;
+    y?: number;
+    width?: number;
+    height?: number;
+  }
+): OpenCodeTeamZoneFlowNode {
+  const idx = existingZones.length;
+  const width = options?.width ?? 528;
+  const height = options?.height ?? 1008;
+  const x = options?.x ?? -264 + idx * 576;
+  const y = options?.y ?? -504;
+  const teamSlug = options?.teamSlug
+    ? generateUniqueTeamSlug(existingZones, options.teamSlug)
+    : generateUniqueTeamSlug(existingZones, `team-${idx + 1}`);
+  const colorId =
+    options?.colorId ?? TEAM_ZONE_COLOR_IDS[idx % TEAM_ZONE_COLOR_IDS.length];
+
+  return {
+    id: createId('zone'),
+    type: 'opencodeTeamZone',
+    position: { x, y },
+    zIndex: -1,
+    dragHandle: '.team-zone-drag-handle',
+    width,
+    height,
+    style: { width, height },
+    data: {
+      teamSlug,
+      description: options?.description ?? '',
+      colorId,
+      width,
+      height,
+    },
+  };
+}
+
 export function createStarterAgentNode(): OpenCodeFlowNode {
   return {
     id: 'node_starter_coder',
     type: 'opencodeAgent',
     position: { x: -198, y: -840 },
+    zIndex: 10,
     data: {
       agentKey: 'coder',
+      teamId: 'zone_starter_team',
       avatarId: 'agent_tactician',
       mode: 'primary',
       description: 'Primary coding specialist agent coordinating reviews and tasks',
@@ -178,8 +277,10 @@ export function createStarterSubagentNode(): OpenCodeFlowNode {
     id: 'node_starter_reviewer',
     type: 'opencodeAgent',
     position: { x: -198, y: 120 },
+    zIndex: 10,
     data: {
       agentKey: 'reviewer',
+      teamId: 'zone_starter_team',
       avatarId: 'subagent_analyst',
       mode: 'subagent',
       description:
@@ -351,6 +452,7 @@ export function createNewAgentNode(
   return {
     id: createId('node'),
     type: 'opencodeAgent',
+    zIndex: 10,
     position: { x: posX, y: posY },
     data,
   };
@@ -358,20 +460,31 @@ export function createNewAgentNode(
 
 /**
  * Serializacja do czystego formatu `opencode.json` (bez współrzędnych płótna).
- * Połączenia między Agentem a Subagentem trafiają do `permission.task`.
+ * Połączenia między Agentem a Subagentem lub Obszarem zespołu trafiają do `permission.task`.
  */
 export function serializeToOpenCodeJson(
   nodes: OpenCodeFlowNode[],
   edges: DelegationFlowEdge[],
-  teamName: string,
+  teamZonesOrLegacyTeam: OpenCodeTeamZoneFlowNode[] | string,
   baseConfigObj?: Record<string, unknown>
 ): Record<string, unknown> {
+  const teamZones = Array.isArray(teamZonesOrLegacyTeam) ? teamZonesOrLegacyTeam : [];
+  const legacyTeam =
+    typeof teamZonesOrLegacyTeam === 'string'
+      ? sanitizeTeamPath(teamZonesOrLegacyTeam)
+      : '';
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const zoneMap = new Map(teamZones.map((z) => [z.id, z]));
+  const teamSlugMap = buildAgentTeamSlugMap(nodes, teamZones);
+
+  const getNodeTeam = (nodeId: string): string =>
+    Array.isArray(teamZonesOrLegacyTeam) ? teamSlugMap.get(nodeId) ?? '' : legacyTeam;
+
   const agentBlock: Record<string, Record<string, unknown>> = {};
 
   for (const node of nodes) {
     const { data } = node;
-    const fullRef = resolveAgentRef(data.agentKey, teamName);
+    const fullRef = resolveAgentRef(data.agentKey, getNodeTeam(node.id));
     const entry: Record<string, unknown> = {};
 
     if (data.description.trim()) {
@@ -461,10 +574,33 @@ export function serializeToOpenCodeJson(
           ? { ...(permissionObj.task as Record<string, PermissionEffect>) }
           : {};
 
-      for (const edge of outgoingEdges) {
+      const groupEdges = outgoingEdges.filter((e) => zoneMap.has(e.target));
+      const directEdges = outgoingEdges.filter((e) => nodeMap.has(e.target));
+
+      // Najpierw krawędzie grupowe (wildcard `<zespół>/*` + aktualni członkowie grupy)
+      for (const edge of groupEdges) {
+        const targetZone = zoneMap.get(edge.target);
+        if (!targetZone) continue;
+        const zoneSlug = sanitizeTeamPath(targetZone.data.teamSlug);
+        const effect = edge.data?.effect ?? 'allow';
+        if (zoneSlug) {
+          taskMap[`${zoneSlug}/*`] = effect;
+        }
+        for (const member of nodes) {
+          if (member.data.teamId !== targetZone.id || member.id === node.id) continue;
+          const memberRef = resolveAgentRef(member.data.agentKey, zoneSlug);
+          taskMap[memberRef] = effect;
+        }
+      }
+
+      // Bezpośrednie krawędzie nadpisują regułę dla pojedynczego agenta (last-match-wins)
+      for (const edge of directEdges) {
         const targetNode = nodeMap.get(edge.target);
         if (!targetNode) continue;
-        const targetRef = resolveAgentRef(targetNode.data.agentKey, teamName);
+        const targetRef = resolveAgentRef(
+          targetNode.data.agentKey,
+          getNodeTeam(targetNode.id)
+        );
         taskMap[targetRef] = edge.data?.effect ?? 'allow';
       }
 
@@ -535,14 +671,24 @@ function formatYamlScalar(value: string | number | boolean): string {
 export function serializeAgentsToMarkdownFiles(
   nodes: OpenCodeFlowNode[],
   edges: DelegationFlowEdge[],
-  teamName: string
+  teamZonesOrLegacyTeam: OpenCodeTeamZoneFlowNode[] | string
 ): GeneratedMarkdownFile[] {
-  const cleanTeam = sanitizeTeamPath(teamName);
+  const teamZones = Array.isArray(teamZonesOrLegacyTeam) ? teamZonesOrLegacyTeam : [];
+  const legacyTeam =
+    typeof teamZonesOrLegacyTeam === 'string'
+      ? sanitizeTeamPath(teamZonesOrLegacyTeam)
+      : '';
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const zoneMap = new Map(teamZones.map((z) => [z.id, z]));
+  const teamSlugMap = buildAgentTeamSlugMap(nodes, teamZones);
+
+  const getNodeTeam = (nodeId: string): string =>
+    Array.isArray(teamZonesOrLegacyTeam) ? teamSlugMap.get(nodeId) ?? '' : legacyTeam;
 
   return nodes.map((node) => {
     const { data } = node;
     const cleanKey = sanitizeSlug(data.agentKey, 'agent');
+    const cleanTeam = getNodeTeam(node.id);
     const fullRef = cleanTeam ? `${cleanTeam}/${cleanKey}` : cleanKey;
     const relativePath = cleanTeam ? `${cleanTeam}/${cleanKey}.md` : `${cleanKey}.md`;
     const archivePath = `.opencode/agents/${relativePath}`;
@@ -580,7 +726,7 @@ export function serializeAgentsToMarkdownFiles(
       lines.push(`${k}: ${formatYamlScalar(field.value)}`);
     }
 
-    // Połączenie reguł uprawnień karty, przypisanych skilli oraz wychodzących krawędzi delegowania subagentów
+    // Połączenie reguł uprawnień karty, przypisanych skilli oraz wychodzących krawędzi delegowania
     const combinedPermissions: Array<{
       action: string;
       resource: string;
@@ -610,16 +756,52 @@ export function serializeAgentsToMarkdownFiles(
       }
     }
 
+    const upsertSubagentPermission = (resource: string, effect: PermissionEffect) => {
+      const existingIdx = combinedPermissions.findIndex(
+        (p) => (p.action === 'subagent' || p.action === 'task') && p.resource === resource
+      );
+      if (existingIdx >= 0) {
+        combinedPermissions[existingIdx] = {
+          action: 'subagent',
+          resource,
+          effect,
+        };
+      } else {
+        combinedPermissions.push({
+          action: 'subagent',
+          resource,
+          effect,
+        });
+      }
+    };
+
     const outgoingEdges = edges.filter((e) => e.source === node.id);
-    for (const edge of outgoingEdges) {
+    const groupEdges = outgoingEdges.filter((e) => zoneMap.has(e.target));
+    const directEdges = outgoingEdges.filter((e) => nodeMap.has(e.target));
+
+    for (const edge of groupEdges) {
+      const targetZone = zoneMap.get(edge.target);
+      if (!targetZone) continue;
+      const zoneSlug = sanitizeTeamPath(targetZone.data.teamSlug);
+      const effect = edge.data?.effect ?? 'allow';
+      if (zoneSlug) {
+        upsertSubagentPermission(`${zoneSlug}/*`, effect);
+      }
+      for (const member of nodes) {
+        if (member.data.teamId !== targetZone.id || member.id === node.id) continue;
+        const memberRef = resolveAgentRef(member.data.agentKey, zoneSlug);
+        upsertSubagentPermission(memberRef, effect);
+      }
+    }
+
+    for (const edge of directEdges) {
       const targetNode = nodeMap.get(edge.target);
       if (!targetNode) continue;
-      const targetRef = resolveAgentRef(targetNode.data.agentKey, teamName);
-      combinedPermissions.push({
-        action: 'subagent',
-        resource: targetRef,
-        effect: edge.data?.effect ?? 'allow',
-      });
+      const targetRef = resolveAgentRef(
+        targetNode.data.agentKey,
+        getNodeTeam(targetNode.id)
+      );
+      upsertSubagentPermission(targetRef, edge.data?.effect ?? 'allow');
     }
 
     if (combinedPermissions.length > 0) {
@@ -707,33 +889,185 @@ function isValidEffect(val: unknown): val is PermissionEffect {
   return val === 'allow' || val === 'ask' || val === 'deny';
 }
 
-function autoLayoutNodes(nodes: OpenCodeFlowNode[]): OpenCodeFlowNode[] {
-  let agentIdx = 0;
-  let subIdx = 0;
-  return nodes.map((node) => {
+function layoutImportedNodesAndZones(
+  nodes: OpenCodeFlowNode[],
+  rawPrefixesByNodeId: Map<string, string>,
+  pendingDelegations: Array<{
+    sourceId: string;
+    targetRef: string;
+    effect: PermissionEffect;
+  }>
+): {
+  nodes: OpenCodeFlowNode[];
+  teamZones: OpenCodeTeamZoneFlowNode[];
+  edges: DelegationFlowEdge[];
+  teamName: string;
+} {
+  const uniquePrefixes = Array.from(
+    new Set(
+      Array.from(rawPrefixesByNodeId.values())
+        .map((p) => sanitizeTeamPath(p))
+        .filter(Boolean)
+    )
+  );
+
+  const teamZones: OpenCodeTeamZoneFlowNode[] = [];
+  const zoneBySlug = new Map<string, OpenCodeTeamZoneFlowNode>();
+
+  uniquePrefixes.forEach((slug, idx) => {
+    const memberCount = nodes.filter(
+      (n) => sanitizeTeamPath(rawPrefixesByNodeId.get(n.id) ?? '') === slug
+    ).length;
+    const maxCols = memberCount > 2 ? 2 : 1;
+    const zoneWidth = maxCols === 2 ? 936 : 528;
+    const zoneX = -264 + idx * 600;
+    const zoneY = -936;
+    const zoneHeight = 1632;
+
+    const zone = createNewTeamZoneNode(teamZones, {
+      teamSlug: slug,
+      colorId: TEAM_ZONE_COLOR_IDS[idx % TEAM_ZONE_COLOR_IDS.length],
+      x: zoneX,
+      y: zoneY,
+      width: zoneWidth,
+      height: zoneHeight,
+    });
+    teamZones.push(zone);
+    zoneBySlug.set(slug, zone);
+  });
+
+  const zoneAgentCounters = new Map<string, { primary: number; subagent: number }>();
+  let rootAgentIdx = 0;
+  let rootSubIdx = 0;
+
+  const positionedNodes = nodes.map((node) => {
+    const slug = sanitizeTeamPath(rawPrefixesByNodeId.get(node.id) ?? '');
+    const zone = slug ? zoneBySlug.get(slug) : undefined;
     const isSub = node.data.mode === 'subagent';
-    if (isSub) {
-      const col = subIdx % 3;
-      const row = Math.floor(subIdx / 3);
-      subIdx += 1;
+
+    if (zone) {
+      const counters = zoneAgentCounters.get(zone.id) ?? { primary: 0, subagent: 0 };
+      const idx = isSub ? counters.subagent : counters.primary;
+      if (isSub) {
+        counters.subagent += 1;
+      } else {
+        counters.primary += 1;
+      }
+      zoneAgentCounters.set(zone.id, counters);
+
+      const cols = zone.data.width > 600 ? 2 : 1;
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const posX = zone.position.x + 66 + col * 432;
+      const posY = isSub ? 120 + row * 720 : -840 - row * 720;
+
       return {
         ...node,
-        position: { x: -456 + col * 456, y: 96 + row * 864 },
+        zIndex: 10,
+        position: { x: posX, y: posY },
+        data: {
+          ...node.data,
+          teamId: zone.id,
+        },
       };
     }
-    const col = agentIdx % 3;
-    const row = Math.floor(agentIdx / 3);
-    agentIdx += 1;
+
+    const baseRootX = teamZones.length > 0 ? -792 : -456;
+    if (isSub) {
+      const col = rootSubIdx % 3;
+      const row = Math.floor(rootSubIdx / 3);
+      rootSubIdx += 1;
+      return {
+        ...node,
+        zIndex: 10,
+        position: { x: baseRootX - col * 456, y: 120 + row * 864 },
+      };
+    }
+    const col = rootAgentIdx % 3;
+    const row = Math.floor(rootAgentIdx / 3);
+    rootAgentIdx += 1;
     return {
       ...node,
-      position: { x: -456 + col * 456, y: -840 - row * 864 },
+      zIndex: 10,
+      position: { x: baseRootX - col * 456, y: -840 - row * 864 },
     };
   });
+
+  const refToNode = new Map<string, OpenCodeFlowNode>();
+  for (const node of positionedNodes) {
+    const slug = sanitizeTeamPath(rawPrefixesByNodeId.get(node.id) ?? '');
+    const fullRef = resolveAgentRef(node.data.agentKey, slug);
+    refToNode.set(fullRef, node);
+    if (!refToNode.has(node.data.agentKey)) {
+      refToNode.set(node.data.agentKey, node);
+    }
+  }
+
+  const edges: DelegationFlowEdge[] = [];
+  const coveredGroupEffects = new Map<string, PermissionEffect>();
+  const addedDirectEdges = new Set<string>();
+
+  // Najpierw rozpoznajemy reguły grupowe `<zespół>/*`
+  for (const del of pendingDelegations) {
+    if (!del.targetRef.endsWith('/*')) continue;
+    const targetSlug = sanitizeTeamPath(del.targetRef.slice(0, -2));
+    const targetZone = zoneBySlug.get(targetSlug);
+    if (!targetZone) continue;
+
+    const groupKey = `${del.sourceId}->${targetZone.id}`;
+    if (coveredGroupEffects.has(groupKey)) continue;
+    coveredGroupEffects.set(groupKey, del.effect);
+    edges.push({
+      id: createId('edge'),
+      source: del.sourceId,
+      target: targetZone.id,
+      targetHandle: 'team-top',
+      type: 'delegation',
+      data: { effect: del.effect },
+    });
+  }
+
+  for (const del of pendingDelegations) {
+    if (del.targetRef.endsWith('/*')) continue;
+    const targetNode = refToNode.get(del.targetRef);
+    if (!targetNode || targetNode.id === del.sourceId) continue;
+
+    // Jeśli nadzorca ma już krawędź grupową o tym samym efekcie do grupy docelowego agenta,
+    // nie duplikujemy pojedynczych linii do jej członków.
+    if (targetNode.data.teamId) {
+      const coveredEffect = coveredGroupEffects.get(
+        `${del.sourceId}->${targetNode.data.teamId}`
+      );
+      if (coveredEffect && coveredEffect === del.effect) {
+        continue;
+      }
+    }
+
+    const directKey = `${del.sourceId}->${targetNode.id}`;
+    if (addedDirectEdges.has(directKey)) continue;
+    addedDirectEdges.add(directKey);
+
+    edges.push({
+      id: createId('edge'),
+      source: del.sourceId,
+      target: targetNode.id,
+      type: 'delegation',
+      data: { effect: del.effect },
+    });
+  }
+
+  return {
+    nodes: positionedNodes,
+    teamZones,
+    edges,
+    teamName: uniquePrefixes.length === 1 ? uniquePrefixes[0] : '',
+  };
 }
 
 export interface ParsedTeamResult {
   ok: true;
   nodes: OpenCodeFlowNode[];
+  teamZones: OpenCodeTeamZoneFlowNode[];
   edges: DelegationFlowEdge[];
   teamName?: string;
 }
@@ -814,18 +1148,8 @@ export function parseOpenCodeJson(
     };
   }
 
-  // Wykrycie wspólnego prefiksu drużyny (np. "team/reviewer")
-  const prefixes = new Set<string>();
-  for (const [fullKey] of agentEntries) {
-    if (fullKey.includes('/')) {
-      const parts = fullKey.split('/');
-      parts.pop();
-      prefixes.add(parts.join('/'));
-    }
-  }
-  const detectedTeam = prefixes.size === 1 ? Array.from(prefixes)[0] : '';
-
   const nodes: OpenCodeFlowNode[] = [];
+  const rawPrefixesByNodeId = new Map<string, string>();
   const pendingDelegations: Array<{
     sourceId: string;
     targetRef: string;
@@ -851,10 +1175,11 @@ export function parseOpenCodeJson(
 
   for (const [fullKey, rawAgent] of agentEntries) {
     const obj = rawAgent as Record<string, unknown>;
-    const agentKey = fullKey.includes('/')
-      ? fullKey.split('/').pop() || fullKey
-      : fullKey;
+    const keyParts = fullKey.split('/');
+    const agentKey = keyParts.length > 1 ? keyParts.pop() || fullKey : fullKey;
+    const teamPrefix = keyParts.length > 0 ? sanitizeTeamPath(keyParts.join('/')) : '';
     const nodeId = createId('node');
+    rawPrefixesByNodeId.set(nodeId, teamPrefix);
 
     const mode: AgentMode =
       obj.mode === 'subagent' || obj.mode === 'all' || obj.mode === 'primary'
@@ -1022,31 +1347,18 @@ export function parseOpenCodeJson(
     });
   }
 
-  const refToNodeId = new Map<string, string>();
-  for (const node of nodes) {
-    const ref = resolveAgentRef(node.data.agentKey, detectedTeam);
-    refToNodeId.set(ref, node.id);
-    refToNodeId.set(node.data.agentKey, node.id);
-  }
-
-  const edges: DelegationFlowEdge[] = [];
-  for (const del of pendingDelegations) {
-    const targetId = refToNodeId.get(del.targetRef);
-    if (!targetId || targetId === del.sourceId) continue;
-    edges.push({
-      id: createId('edge'),
-      source: del.sourceId,
-      target: targetId,
-      type: 'delegation',
-      data: { effect: del.effect },
-    });
-  }
+  const layouted = layoutImportedNodesAndZones(
+    nodes,
+    rawPrefixesByNodeId,
+    pendingDelegations
+  );
 
   return {
     ok: true,
-    nodes: autoLayoutNodes(nodes),
-    edges,
-    teamName: detectedTeam,
+    nodes: layouted.nodes,
+    teamZones: layouted.teamZones,
+    edges: layouted.edges,
+    teamName: layouted.teamName,
   };
 }
 
@@ -1086,12 +1398,12 @@ export function parseMarkdownTeamFiles(
   }
 
   const nodes: OpenCodeFlowNode[] = [];
+  const rawPrefixesByNodeId = new Map<string, string>();
   const pendingDelegations: Array<{
     sourceId: string;
     targetRef: string;
     effect: PermissionEffect;
   }> = [];
-  const teamDirs = new Set<string>();
 
   for (const file of files) {
     const normalizedPath = file.relativePath.replace(/\\/g, '/');
@@ -1099,10 +1411,7 @@ export function parseMarkdownTeamFiles(
     const parts = cleanPath.split('/').filter(Boolean);
     const fileName = parts.pop() || 'agent.md';
     const agentKey = sanitizeSlug(fileName.replace(/\.md$/i, ''), 'agent');
-
-    if (parts.length > 0) {
-      teamDirs.add(parts.join('/'));
-    }
+    const fileTeamPrefix = parts.length > 0 ? sanitizeTeamPath(parts.join('/')) : '';
 
     const match = file.content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
     const yamlBlock = match ? match[1] : '';
@@ -1127,6 +1436,7 @@ export function parseMarkdownTeamFiles(
     };
 
     const nodeId = createId('node');
+    rawPrefixesByNodeId.set(nodeId, fileTeamPrefix);
     const lines = yamlBlock.split(/\r?\n/);
     let inPermissions = false;
     let currentPerm: Partial<{ action: string; resource: string; effect: PermissionEffect }> | null =
@@ -1271,31 +1581,18 @@ export function parseMarkdownTeamFiles(
     });
   }
 
-  const detectedTeam = teamDirs.size === 1 ? Array.from(teamDirs)[0] : '';
-  const refToNodeId = new Map<string, string>();
-  for (const node of nodes) {
-    refToNodeId.set(resolveAgentRef(node.data.agentKey, detectedTeam), node.id);
-    refToNodeId.set(node.data.agentKey, node.id);
-  }
-
-  const edges: DelegationFlowEdge[] = [];
-  for (const del of pendingDelegations) {
-    const targetId = refToNodeId.get(del.targetRef);
-    if (!targetId || targetId === del.sourceId) continue;
-    edges.push({
-      id: createId('edge'),
-      source: del.sourceId,
-      target: targetId,
-      type: 'delegation',
-      data: { effect: del.effect },
-    });
-  }
+  const layouted = layoutImportedNodesAndZones(
+    nodes,
+    rawPrefixesByNodeId,
+    pendingDelegations
+  );
 
   return {
     ok: true,
-    nodes: autoLayoutNodes(nodes),
-    edges,
-    teamName: detectedTeam,
+    nodes: layouted.nodes,
+    teamZones: layouted.teamZones,
+    edges: layouted.edges,
+    teamName: layouted.teamName,
   };
 }
 
