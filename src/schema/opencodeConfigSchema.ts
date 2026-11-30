@@ -41,6 +41,47 @@ export const GLOBAL_PERMISSION_ACTIONS = [
   ...GLOBAL_SAFETY_PERMISSION_ACTIONS,
 ] as const;
 
+export const BUILT_IN_WEBSEARCH_PROVIDERS = [
+  { id: 'exa', label: 'exa (Exa · EXA_API_KEY)' },
+  { id: 'tavily', label: 'tavily (Tavily · TAVILY_API_KEY)' },
+  { id: 'firecrawl', label: 'firecrawl (Firecrawl · FIRECRAWL_API_KEY)' },
+  { id: 'parallel', label: 'parallel (Parallel · PARALLEL_API_KEY)' },
+  { id: 'tinyfish', label: 'tinyfish (TinyFish · TINYFISH_API_KEY)' },
+  { id: 'claude-agent', label: 'claude-agent (Claude Agent)' },
+  { id: 'random', label: 'random (auto + failover)' },
+] as const;
+
+const BUILT_IN_WEBSEARCH_ID_SET = new Set<string>(
+  BUILT_IN_WEBSEARCH_PROVIDERS.map((p) => p.id)
+);
+
+export function normalizeCustomWebsearchProviders(
+  rawList: unknown,
+  activeProvider?: string
+): string[] {
+  const result: string[] = [];
+  const pushIfCustom = (val: unknown) => {
+    if (typeof val !== 'string') return;
+    const clean = val.trim();
+    if (
+      !clean ||
+      clean === 'false' ||
+      BUILT_IN_WEBSEARCH_ID_SET.has(clean) ||
+      result.includes(clean)
+    ) {
+      return;
+    }
+    result.push(clean);
+  };
+  if (Array.isArray(rawList)) {
+    for (const item of rawList) pushIfCustom(item);
+  }
+  if (activeProvider) {
+    pushIfCustom(activeProvider);
+  }
+  return result;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -82,6 +123,7 @@ export function createDefaultConfigCardData(
     formatterMode: 'inherit',
     formatters: [],
     websearchProvider: '',
+    websearchProviders: [],
     snapshotEnabled: null,
     watcherIgnore: [],
     extraExperimental: undefined,
@@ -116,6 +158,10 @@ export function normalizeConfigCardData(
     formatterMode,
     formatters: Array.isArray(raw.formatters) ? raw.formatters : [],
     websearchProvider: typeof raw.websearchProvider === 'string' ? raw.websearchProvider : '',
+    websearchProviders: normalizeCustomWebsearchProviders(
+      raw.websearchProviders,
+      typeof raw.websearchProvider === 'string' ? raw.websearchProvider : ''
+    ),
     snapshotEnabled: typeof raw.snapshotEnabled === 'boolean' ? raw.snapshotEnabled : null,
     watcherIgnore: Array.isArray(raw.watcherIgnore) ? raw.watcherIgnore : [],
     extraExperimental: isRecord(raw.extraExperimental) ? raw.extraExperimental : undefined,
@@ -485,9 +531,12 @@ export function parseRawOpenCodeGlobalFields(
   }
 
   const websearchProvider =
-    isRecord(rawObj.websearch) && typeof rawObj.websearch.provider === 'string'
-      ? rawObj.websearch.provider.trim()
-      : '';
+    rawObj.websearch === false
+      ? 'false'
+      : isRecord(rawObj.websearch) && typeof rawObj.websearch.provider === 'string'
+        ? rawObj.websearch.provider.trim()
+        : '';
+  const websearchProviders = normalizeCustomWebsearchProviders([], websearchProvider);
 
   const snapshotEnabled =
     typeof rawObj.snapshot === 'boolean' ? rawObj.snapshot : null;
@@ -552,6 +601,7 @@ export function parseRawOpenCodeGlobalFields(
     formatterMode,
     formatters,
     websearchProvider,
+    websearchProviders,
     snapshotEnabled,
     watcherIgnore,
     extraExperimental,
@@ -830,7 +880,9 @@ export function composeOpenCodeConfigObject(
     out.formatter = formatterOut;
   }
 
-  if (websearchProvider) {
+  if (websearchProvider === 'false') {
+    out.websearch = false;
+  } else if (websearchProvider) {
     out.websearch = { provider: websearchProvider };
   }
   if (snapshotEnabled !== null) {

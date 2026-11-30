@@ -48,7 +48,7 @@ export const PERMISSION_HINTS: Record<string, OpenCodeOptionHint> = {
       'Daje agentowi wbudowane narzędzie wyszukiwania informacji i dokumentacji w internecie (OpenCode v2).',
     impact:
       'Przydatne dla analityków i architektów; ustaw deny w zamkniętych repozytoriach offline.',
-    docsUrl: 'https://opencode.ai/docs/web-search/',
+    docsUrl: 'https://opencode.ai/docs/websearch/',
   },
   grep: {
     title: 'grep — Przeszukiwanie treści (regex)',
@@ -420,12 +420,12 @@ export const CONFIG_HINTS = {
     docsUrl: 'https://opencode.ai/docs/formatters/',
   },
   websearchProvider: {
-    title: 'websearch.provider — Dostawca wyszukiwania w sieci',
+    title: 'websearch.provider — Wybór i własne wyszukiwarki',
     description:
-      'Przypina konkretnego dostawcę narzędzia websearch (np. exa) w konfiguracji OpenCode v2.',
+      'Wybiera jednego z wbudowanych dostawców OpenCode v2 (exa, tavily, firecrawl, parallel, tinyfish, claude-agent), tryb random (automatyczny failover przy limitach), wyłącza narzędzie (false) albo pozwala dodać własnych dostawców.',
     impact:
-      'Zapewnia spójne źródło wyszukiwania dokumentacji i eliminuje losowe przełączanie między dostawcami.',
-    docsUrl: 'https://opencode.ai/docs/web-search/',
+      'Pomija pytanie o wyszukiwarkę przy pierwszym użyciu narzędzia websearch w sesji i utrwala wybraną wyszukiwarkę w opencode.json.',
+    docsUrl: 'https://opencode.ai/docs/websearch/',
   },
   snapshotEnabled: {
     title: 'snapshot — Migawki stanu do cofania zmian',

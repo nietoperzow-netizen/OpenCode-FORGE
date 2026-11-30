@@ -176,7 +176,7 @@ Karta konfiguracji stawia na pierwszym planie opcje projektowe o realnym wpływi
 - **Referencje wiedzy (`references`)** *(zwijana, z licznikiem referencji)* — zewnętrzne źródła wiedzy zespołu definiowane pod aliasem jako lokalny katalog (`path`) lub repozytorium Git (`repository` z opcjonalnym `branch` i `description`);
 - **Kompakcja · formatery · sieć** *(zwijana, z licznikiem aktywnych ustawień)* — ustawienia sesji OpenCode v2:
   - **Kompakcja (`compaction`)**: `auto` (automatyczne streszczanie historii), `keep.tokens` (budżet tokenów zachowywany po kompakcji) oraz `buffer` (rezerwa tokenów wyzwalająca kompresję);
-  - **Sieć i migawki**: `websearch.provider` (np. `exa`) oraz `snapshot` (włączenie/wyłączenie migawek zmian w sesji);
+  - **Sieć i migawki**: `websearch.provider` (wbudowane `exa`, `tavily`, `firecrawl`, `parallel`, `tinyfish`, `claude-agent`, tryb `random`, wyłączenie `false` oraz możliwość dodawania własnych wyszukiwarek) i `snapshot` (włączenie/wyłączenie migawek zmian w sesji);
   - **Formatery kodu (`formatter`)**: tryb dziedziczenia domyślnego, całkowite wyłączenie (`false`) lub lista własnych formaterów (`command` z placeholderem `$FILE`, `extensions`, opcjonalne `disabled`);
 - **Kontekst · `plugin` · `watcher`** *(zwijana, z licznikiem)* — `instructions` (dodatkowe pliki reguł projektu), `plugin` (pakiety rozszerzeń) oraz `watcher.ignore` (wzorce ignorowane przez obserwator plików);
 - **Opcjonalne nadpisania globalne** *(domyślnie zwinięta)* — opcjonalne pola `model`, `small_model`, `default_agent`, `share`, `autoupdate` oraz `$schema`, których OpenCode często używa w oparciu o lokalny stan użytkownika (wypełniaj tylko wtedy, gdy projekt ma je sztywno wymuszać).

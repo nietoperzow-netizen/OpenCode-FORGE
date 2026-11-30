@@ -685,6 +685,7 @@ function parsePersistedConfigCard(raw: unknown): OpenCodeConfigFlowNode | null {
     formatterMode,
     formatters,
     websearchProvider: typeof d.websearchProvider === 'string' ? d.websearchProvider : '',
+    websearchProviders: sanitizeStringList(d.websearchProviders),
     snapshotEnabled: typeof d.snapshotEnabled === 'boolean' ? d.snapshotEnabled : null,
     watcherIgnore: sanitizeStringList(d.watcherIgnore),
     extraExperimental: isRecord(d.extraExperimental) ? d.extraExperimental : undefined,

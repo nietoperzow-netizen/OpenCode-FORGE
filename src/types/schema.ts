@@ -150,6 +150,7 @@ export interface OpenCodeConfigCardData extends Record<string, unknown> {
   formatterMode: OpenCodeFormatterMode;
   formatters: OpenCodeFormatterEntry[];
   websearchProvider: string;
+  websearchProviders?: string[];
   snapshotEnabled: boolean | null;
   watcherIgnore: string[];
   extraExperimental?: Record<string, unknown>;

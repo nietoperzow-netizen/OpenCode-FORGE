@@ -17,10 +17,12 @@ import { useCanvasActions } from '../context/CanvasActionsContext';
 import { CONFIG_HINTS, PERMISSION_HINTS } from '../data/opencodeHints';
 import { MODEL_PRESETS, createId, sanitizeSlug } from '../schema/opencodeAdapter';
 import {
+  BUILT_IN_WEBSEARCH_PROVIDERS,
   DEFAULT_OPENCODE_SCHEMA_URL,
   GLOBAL_PERMISSION_ACTIONS,
   GLOBAL_SAFETY_PERMISSION_ACTIONS,
   GLOBAL_TOOL_PERMISSION_ACTIONS,
+  normalizeCustomWebsearchProviders,
 } from '../schema/opencodeConfigSchema';
 import type {
   OpenCodeAutoupdateMode,
@@ -94,6 +96,8 @@ export function OpencodeConfigCardNode({
   const [permActionDraft, setPermActionDraft] = useState('bash');
   const [permResourceDraft, setPermResourceDraft] = useState('');
   const [permEffectDraft, setPermEffectDraft] = useState<PermissionEffect>('ask');
+  const [addingWebsearch, setAddingWebsearch] = useState(false);
+  const [websearchDraft, setWebsearchDraft] = useState('');
 
   const customHex = parseValidHexColor(data.color);
   const accentColor = data.enabled
@@ -241,7 +245,47 @@ export function OpencodeConfigCardNode({
   const formatters = data.formatters ?? [];
   const formatterMode = data.formatterMode ?? 'inherit';
   const websearchProvider = data.websearchProvider ?? '';
+  const customWebsearchProviders = normalizeCustomWebsearchProviders(
+    data.websearchProviders,
+    websearchProvider
+  );
   const snapshotEnabled = data.snapshotEnabled ?? null;
+
+  const handleAddCustomWebsearch = () => {
+    const clean = websearchDraft.trim();
+    if (!clean) return;
+    const isBuiltIn = BUILT_IN_WEBSEARCH_PROVIDERS.some((p) => p.id === clean);
+    updateConfigCardData(id, (prev) => {
+      const nextCustom =
+        isBuiltIn || clean === 'false'
+          ? normalizeCustomWebsearchProviders(
+              prev.websearchProviders,
+              prev.websearchProvider
+            )
+          : normalizeCustomWebsearchProviders(
+              [...(prev.websearchProviders ?? []), clean],
+              clean
+            );
+      return {
+        ...prev,
+        websearchProvider: clean,
+        websearchProviders: nextCustom,
+      };
+    });
+    setWebsearchDraft('');
+    setAddingWebsearch(false);
+  };
+
+  const handleRemoveCustomWebsearch = (target: string) => {
+    updateConfigCardData(id, (prev) => ({
+      ...prev,
+      websearchProviders: (prev.websearchProviders ?? []).filter(
+        (p) => p !== target
+      ),
+      websearchProvider:
+        prev.websearchProvider === target ? '' : prev.websearchProvider,
+    }));
+  };
 
   const handleAddPolicy = (
     seed?: Partial<Pick<OpenCodePolicyEntry, 'effect' | 'action' | 'resource'>>
@@ -1476,14 +1520,27 @@ export function OpencodeConfigCardNode({
             </div>
 
             <div className="grid grid-cols-2 gap-1.5">
-              <label className="block space-y-0.5">
-                <span className="inline-flex items-center gap-1 text-[10px] text-[var(--text-muted)]">
-                  <span>websearch.provider</span>
-                  <HintTooltip hint={CONFIG_HINTS.websearchProvider} />
-                </span>
-                <input
-                  type="text"
-                  list={`cfg_websearch_${id}`}
+              <div className="space-y-0.5">
+                <div className="flex items-center justify-between gap-1">
+                  <label
+                    htmlFor={`cfg_websearch_select_${id}`}
+                    className="inline-flex items-center gap-1 text-[10px] text-[var(--text-muted)]"
+                  >
+                    <span>websearch.provider</span>
+                    <HintTooltip hint={CONFIG_HINTS.websearchProvider} />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setAddingWebsearch((prev) => !prev)}
+                    title="Dodaj własną wyszukiwarkę (np. brave, searxng, perplexity)"
+                    className="inline-flex items-center gap-0.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-1.5 py-0.5 text-[9px] text-[var(--text-secondary)] hover:border-[var(--accent-config)] hover:text-[var(--accent-config)] cursor-pointer"
+                  >
+                    <Plus className="h-2.5 w-2.5" />
+                    <span>Dodaj</span>
+                  </button>
+                </div>
+                <select
+                  id={`cfg_websearch_select_${id}`}
                   value={websearchProvider}
                   onChange={(e) =>
                     updateConfigCardData(id, (prev) => ({
@@ -1491,13 +1548,26 @@ export function OpencodeConfigCardNode({
                       websearchProvider: e.target.value,
                     }))
                   }
-                  placeholder="(domyślnie / np. exa)"
-                  className="w-full rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2 py-1 text-[10px] text-[var(--text-primary)] focus:border-[var(--accent-config)] focus:outline-none"
-                />
-                <datalist id={`cfg_websearch_${id}`}>
-                  <option value="exa" />
-                </datalist>
-              </label>
+                  className="w-full rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-1.5 py-1 text-[10px] text-[var(--text-primary)] focus:border-[var(--accent-config)] focus:outline-none"
+                >
+                  <option value="">(domyślnie / nie zapisuj)</option>
+                  {BUILT_IN_WEBSEARCH_PROVIDERS.map((prov) => (
+                    <option key={prov.id} value={prov.id}>
+                      {prov.label}
+                    </option>
+                  ))}
+                  {customWebsearchProviders.length > 0 && (
+                    <optgroup label="Własne wyszukiwarki">
+                      {customWebsearchProviders.map((provId) => (
+                        <option key={provId} value={provId}>
+                          {provId} (własna)
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <option value="false">false (wyłącz websearch)</option>
+                </select>
+              </div>
 
               <label className="block space-y-0.5">
                 <span className="inline-flex items-center gap-1 text-[10px] text-[var(--text-muted)]">
@@ -1527,6 +1597,87 @@ export function OpencodeConfigCardNode({
                 </select>
               </label>
             </div>
+
+            {(addingWebsearch || customWebsearchProviders.length > 0) && (
+              <div className="rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-2 space-y-1.5">
+                {addingWebsearch && (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={websearchDraft}
+                      onChange={(e) => setWebsearchDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCustomWebsearch();
+                        } else if (e.key === 'Escape') {
+                          setAddingWebsearch(false);
+                          setWebsearchDraft('');
+                        }
+                      }}
+                      placeholder="ID wyszukiwarki (np. brave, searxng, perplexity)"
+                      className="min-w-0 flex-1 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--surface-primary)] px-2 py-0.5 text-[10px] text-[var(--text-primary)] focus:border-[var(--accent-config)] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomWebsearch}
+                      className="rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-primary)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-config)] hover:text-[var(--accent-config)] cursor-pointer"
+                    >
+                      Dodaj
+                    </button>
+                  </div>
+                )}
+
+                {customWebsearchProviders.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="text-[9px] uppercase tracking-wider text-[var(--text-muted)] mr-0.5">
+                      Własne:
+                    </span>
+                    {customWebsearchProviders.map((provId) => {
+                      const active = websearchProvider === provId;
+                      return (
+                        <span
+                          key={provId}
+                          className="inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 text-[10px]"
+                          style={{
+                            borderColor: active
+                              ? 'var(--accent-config)'
+                              : 'var(--border-subtle)',
+                            backgroundColor: active
+                              ? 'var(--accent-config-soft)'
+                              : 'var(--surface-primary)',
+                            color: active
+                              ? 'var(--accent-config)'
+                              : 'var(--text-secondary)',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateConfigCardData(id, (prev) => ({
+                                ...prev,
+                                websearchProvider: provId,
+                              }))
+                            }
+                            className="cursor-pointer hover:underline"
+                          >
+                            {provId}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveCustomWebsearch(provId)}
+                            aria-label={`Usuń wyszukiwarkę ${provId}`}
+                            className="text-[var(--text-muted)] hover:text-[var(--status-deny)] cursor-pointer"
+                          >
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
